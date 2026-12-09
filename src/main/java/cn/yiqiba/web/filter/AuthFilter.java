@@ -1,0 +1,107 @@
+package cn.yiqiba.web.filter;
+
+import cn.yiqiba.entity.User;
+
+import javax.servlet.Filter;
+import javax.servlet.FilterChain;
+import javax.servlet.FilterConfig;
+import javax.servlet.ServletException;
+import javax.servlet.ServletRequest;
+import javax.servlet.ServletResponse;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.HttpSession;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+/** 登录与后台权限拦截。 */
+public class AuthFilter implements Filter {
+
+    private static final Set<String> WHITELIST = new HashSet<>(Arrays.asList(
+            "/", "/index.jsp", "/home", "/login", "/register", "/logout",
+            "/room/list", "/room/detail", "/room/book/list", "/room/queue/list",
+            // 在线人数只读接口：未登录访客也能看到房间里有多少人；ping/leave 由 Servlet 自己判断登录态
+            "/room/presence", "/room/presence/ping", "/room/presence/leave",
+            "/goal/list", "/goal/detail", "/discover", "/favicon.ico", "/error"
+    ));
+
+    @Override
+    public void init(FilterConfig filterConfig) {
+    }
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+        HttpServletRequest req = (HttpServletRequest) request;
+        HttpServletResponse resp = (HttpServletResponse) response;
+        // 统一编码，避免 POST 中文参数（歌名/弹幕/昵称）乱码
+        req.setCharacterEncoding("UTF-8");
+        resp.setCharacterEncoding("UTF-8");
+        String path = req.getRequestURI().substring(req.getContextPath().length());
+        if (path.isEmpty()) {
+            path = "/";
+        }
+
+        if (isStatic(path) || WHITELIST.contains(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        // WebSocket 握手是普通 HTTP Upgrade，经过过滤器时若被重定向到登录页会直接连接失败。
+        // 这里放行握手，登录态由端点自己在握手阶段（Configurator）校验。
+        if (path.startsWith("/ws/")) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        HttpSession session = req.getSession(false);
+        User user = session == null ? null : (User) session.getAttribute("loginUser");
+        if (user == null) {
+            if (isAjax(req)) {
+                resp.setStatus(401);
+                resp.setContentType("application/json;charset=UTF-8");
+                resp.getWriter().write("{\"code\":401,\"msg\":\"请先登录\"}");
+            } else {
+                resp.sendRedirect(req.getContextPath() + "/login?redirect=" + encode(path));
+            }
+            return;
+        }
+
+        if (path.startsWith("/admin") && !user.isAdmin()) {
+            if (isAjax(req)) {
+                resp.setStatus(403);
+                resp.setContentType("application/json;charset=UTF-8");
+                resp.getWriter().write("{\"code\":403,\"msg\":\"没有权限\"}");
+            } else {
+                resp.sendError(HttpServletResponse.SC_FORBIDDEN);
+            }
+            return;
+        }
+
+        chain.doFilter(request, response);
+    }
+
+    private boolean isStatic(String path) {
+        return path.startsWith("/static/");
+    }
+
+    private boolean isAjax(HttpServletRequest req) {
+        String requestedWith = req.getHeader("X-Requested-With");
+        String accept = req.getHeader("Accept");
+        return "XMLHttpRequest".equals(requestedWith) || (accept != null && accept.contains("application/json"));
+    }
+
+    private String encode(String value) {
+        try {
+            return java.net.URLEncoder.encode(value, "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    @Override
+    public void destroy() {
+    }
+}

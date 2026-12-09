@@ -1,0 +1,5 @@
+# 数据库连接示例：复制本文件为 db.properties 后填写本地真实配置。
+# db.properties 已被 .gitignore 忽略，不会提交到 GitHub。
+jdbc.url=jdbc:mysql://localhost:3306/yiqiba?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+jdbc.username=your_username
+jdbc.password=your_password

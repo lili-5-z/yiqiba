@@ -1,0 +1,77 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="${cookie.theme.value == 'dark' ? 'dark' : 'light'}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${empty pageTitle ? '一起吧 · 陪伴式同步共伴平台' : pageTitle}</title>
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261208b">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23FF7A45'/><text y='72' x='50' text-anchor='middle' font-size='58'>🌿</text></svg>">
+</head>
+<body>
+<script>window.__CTX__ = '${ctx}';</script>
+<nav class="navbar">
+    <a class="brand" href="${ctx}/home">
+        <span class="brand-mark">🌿</span>
+        <span class="full">一起吧</span>
+    </a>
+    <div class="nav-links">
+        <a class="nav-link ${activeNav == 'home' ? 'active' : ''}" href="${ctx}/home">首页</a>
+        <a class="nav-link ${activeNav == 'rooms' ? 'active' : ''}" href="${ctx}/room/list">房间</a>
+        <a class="nav-link ${activeNav == 'discover' ? 'active' : ''}" href="${ctx}/discover">发现</a>
+        <a class="nav-link ${activeNav == 'goals' ? 'active' : ''}" href="${ctx}/goal/list">目标</a>
+        <a class="nav-link ${activeNav == 'messages' ? 'active' : ''}" href="${ctx}/message">消息
+            <c:if test="${sessionScope.unreadNotice > 0}"><span class="nav-dot"></span></c:if>
+        </a>
+        <c:if test="${not empty sessionScope.loginUser}">
+            <a class="nav-link ${activeNav == 'profile' ? 'active' : ''}" href="${ctx}/space">我的空间</a>
+        </c:if>
+        <c:if test="${sessionScope.loginUser.role == 'ADMIN' || sessionScope.loginUser.role == 'AUDITOR'}">
+            <a class="nav-link ${activeNav == 'admin' ? 'active' : ''}" href="${ctx}/admin/dashboard">后台</a>
+        </c:if>
+    </div>
+    <div class="nav-right">
+        <span class="badge badge-muted" title="当前在线">🟢 <span class="num">${empty applicationScope.onlineCount ? 0 : applicationScope.onlineCount}</span> 在线</span>
+        <button class="icon-btn" type="button" data-theme-toggle title="切换深色模式">${cookie.theme.value == 'dark' ? '☀️' : '🌙'}</button>
+        <c:choose>
+            <c:when test="${not empty sessionScope.loginUser}">
+                <a class="user-chip" href="${ctx}/space" title="进入我的空间">
+                    <c:choose>
+                        <c:when test="${not empty sessionScope.loginUser.avatar}">
+                            <img class="avatar avatar-img" src="${ctx}${sessionScope.loginUser.avatar}" alt="头像">
+                        </c:when>
+                        <c:otherwise>
+                            <span class="avatar">${fn:substring(sessionScope.loginUser.nickname, 0, 1)}</span>
+                        </c:otherwise>
+                    </c:choose>
+                    <span class="meta-text">
+                        <b>${sessionScope.loginUser.nickname}</b>
+                        <small>
+                            <c:choose>
+                                <c:when test="${sessionScope.loginUser.verifyStatus == 'APPROVED'}">已实名</c:when>
+                                <c:when test="${sessionScope.loginUser.verifyStatus == 'REJECTED'}">认证未通过</c:when>
+                                <c:otherwise>待认证</c:otherwise>
+                            </c:choose>
+                        </small>
+                    </span>
+                </a>
+                <a class="icon-btn" href="${ctx}/logout" title="退出登录">⏻</a>
+            </c:when>
+            <c:otherwise>
+                <a class="btn btn-ghost btn-sm" href="${ctx}/login">登录</a>
+                <a class="btn btn-primary btn-sm" href="${ctx}/register">注册</a>
+            </c:otherwise>
+        </c:choose>
+    </div>
+</nav>
+<div class="flash-wrap">
+    <c:if test="${not empty sessionScope.flash}">
+        <div class="flash ok">${sessionScope.flash}</div>
+        <c:remove var="flash" scope="session"/>
+    </c:if>
+    <c:if test="${not empty sessionScope.flashError}">
+        <div class="flash err">${sessionScope.flashError}</div>
+        <c:remove var="flashError" scope="session"/>
+    </c:if>
+</div>

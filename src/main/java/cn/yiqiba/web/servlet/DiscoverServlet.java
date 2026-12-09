@@ -1,0 +1,322 @@
+package cn.yiqiba.web.servlet;
+
+import cn.yiqiba.entity.Post;
+import cn.yiqiba.entity.User;
+import cn.yiqiba.service.ServiceFactory;
+import cn.yiqiba.util.BusinessException;
+import cn.yiqiba.util.HtmlSanitizer;
+import cn.yiqiba.util.JsonUtil;
+import cn.yiqiba.util.SpaceUploads;
+import cn.yiqiba.util.UploadStore;
+import cn.yiqiba.web.BaseServlet;
+
+import javax.servlet.ServletException;
+import javax.servlet.annotation.MultipartConfig;
+import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.servlet.http.Part;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** 发现：图文/视频动态流（已审动态 + 已审笔记）与发布。 */
+@WebServlet("/discover")
+@MultipartConfig(maxFileSize = 200L * 1024 * 1024, maxRequestSize = 240L * 1024 * 1024)
+public class DiscoverServlet extends BaseServlet {
+
+    private static final List<String> VIDEO_EXT = Arrays.asList("mp4", "webm");
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        User user = currentUser(req);
+        if ("download".equals(param(req, "action"))) {
+            downloadAttachment(req, resp, user);
+            return;
+        }
+        if ("detail".equals(param(req, "action"))) {
+            long id;
+            try {
+                id = Long.parseLong(param(req, "id"));
+            } catch (Exception e) {
+                resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+            try {
+                req.setAttribute("post", ServiceFactory.post().detail(id, user));
+                req.setAttribute("comments", ServiceFactory.post().comments(id));
+                req.setAttribute("loginUser", user);
+                forward(req, resp, "discover-detail");
+            } catch (BusinessException e) {
+                req.setAttribute("errorMessage", e.getMessage());
+                resp.setStatus(404);
+                forward(req, resp, "error");
+            }
+            return;
+        }
+        if ("create".equals(param(req, "action"))) {
+            if (user == null) {
+                redirect(req, resp, "/login?redirect=%2Fdiscover%3Faction%3Dcreate");
+                return;
+            }
+            User fresh = ServiceFactory.user().findById(user.getUserId());
+            if (fresh == null || !fresh.isVerified()) {
+                flashError(req, "发布动态需要先完成实名认证");
+                redirect(req, resp, "/verify");
+                return;
+            }
+            req.setAttribute("categories", ServiceFactory.post().categories());
+            forward(req, resp, "discover-create");
+            return;
+        }
+        req.setAttribute("feed", buildFeed());
+        req.setAttribute("loginUser", user);
+        forward(req, resp, "discover");
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
+        User user = currentUser(req);
+        String action = param(req, "action");
+        if ("uploadImage".equals(action)) {
+            uploadEditorImage(req, resp, user);
+            return;
+        }
+        if (user == null) {
+            redirect(req, resp, "/login");
+            return;
+        }
+        if ("comment".equals(action)) {
+            long postId;
+            try {
+                postId = Long.parseLong(param(req, "postId"));
+            } catch (NumberFormatException e) {
+                redirect(req, resp, "/discover");
+                return;
+            }
+            try {
+                ServiceFactory.post().addComment(postId, user.getUserId(), param(req, "content"));
+                flash(req, "评论已发布");
+            } catch (BusinessException e) {
+                flashError(req, e.getMessage());
+            }
+            redirect(req, resp, "/discover?action=detail&id=" + postId);
+            return;
+        }
+        if (!"publish".equals(action)) {
+            redirect(req, resp, "/discover");
+            return;
+        }
+        try {
+            User fresh = ServiceFactory.user().findById(user.getUserId());
+            if (fresh == null || !fresh.isVerified()) {
+                flashError(req, "发布动态需要先完成实名认证");
+                redirect(req, resp, "/verify");
+                return;
+            }
+            String title = param(req, "title");
+            String category = param(req, "category");
+            String tags = param(req, "tags");
+            String content = param(req, "content");
+            String mediaUrl = null;
+            String mediaType = null;
+            String attachmentUrl = null;
+            String attachmentName = null;
+            String contentType = req.getContentType();
+            if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+                Part part = req.getPart("media");
+                if (part != null && part.getSize() > 0) {
+                    String ext = extension(part.getSubmittedFileName());
+                    if (VIDEO_EXT.contains(ext)) {
+                        mediaUrl = SpaceUploads.saveVideo(part, req);
+                        mediaType = "VIDEO";
+                    } else {
+                        mediaUrl = SpaceUploads.saveImage(part, req);
+                        mediaType = "IMAGE";
+                    }
+                }
+                Part attachment = req.getPart("attachment");
+                if (attachment != null && attachment.getSize() > 0) {
+                    attachmentUrl = SpaceUploads.saveAttachment(attachment, req);
+                    attachmentName = displayName(attachment.getSubmittedFileName());
+                }
+            }
+            ServiceFactory.post().publish(user.getUserId(), title, category, tags, content,
+                    mediaUrl, mediaType, attachmentUrl, attachmentName);
+            flash(req, "动态已发布");
+            redirect(req, resp, "/discover");
+        } catch (BusinessException e) {
+            flashError(req, e.getMessage());
+            redirect(req, resp, "/discover?action=create");
+        } catch (IllegalStateException e) {
+            flashError(req, "上传文件超过大小限制：图片≤5MB、视频≤200MB、附件≤20MB，请调整后重试");
+            redirect(req, resp, "/discover?action=create");
+        } catch (Exception e) {
+            flashError(req, "发布失败，请确认文件格式或大小是否超限");
+            redirect(req, resp, "/discover?action=create");
+        }
+    }
+
+    /** 正文编辑器插图：接收本地图片上传，返回可插入的图片地址。 */
+    private void uploadEditorImage(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException {
+        if (user == null) {
+            JsonUtil.fail(resp, 401, "请先登录");
+            return;
+        }
+        try {
+            String url = SpaceUploads.saveImage(req.getPart("file"), req);
+            if (url == null) {
+                JsonUtil.fail(resp, "请选择要插入的图片");
+                return;
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("url", url);
+            JsonUtil.ok(resp, "上传成功", data);
+        } catch (BusinessException e) {
+            JsonUtil.fail(resp, e.getMessage());
+        } catch (Exception e) {
+            JsonUtil.fail(resp, "图片上传失败，请确认格式或大小是否超限");
+        }
+    }
+
+    private List<Map<String, Object>> buildFeed() {
+        List<Map<String, Object>> feed = new ArrayList<>();
+        for (Map<String, Object> post : ServiceFactory.post().listApproved()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            long postId = ((Number) post.get("post_id")).longValue();
+            String rawContent = post.get("content") == null ? "" : String.valueOf(post.get("content"));
+            boolean richText = HtmlSanitizer.isHtml(rawContent);
+            String plain = HtmlSanitizer.toPlainText(rawContent);
+            item.put("kind", "POST");
+            item.put("id", postId);
+            item.put("title", post.get("title"));
+            item.put("excerpt", truncateText(plain, 140));
+            item.put("contentHtml", richText ? HtmlSanitizer.clean(rawContent)
+                    : HtmlSanitizer.escape(rawContent).replace("\r\n", "<br>").replace("\n", "<br>"));
+            item.put("contentIsHtml", richText);
+            item.put("category", post.get("category"));
+            item.put("tags", splitTags(post.get("tags")));
+            item.put("roomId", post.get("room_id"));
+            item.put("roomTitle", post.get("room_title"));
+            item.put("mediaUrl", post.get("media_url"));
+            item.put("mediaType", post.get("media_type"));
+            item.put("attachmentUrl", post.get("attachment_url"));
+            item.put("attachmentName", post.get("attachment_name"));
+            item.put("authorName", post.get("author_name"));
+            item.put("authorAvatar", post.get("author_avatar"));
+            item.put("authorId", post.get("user_id"));
+            item.put("createTime", post.get("create_time"));
+            item.put("commentCount", post.get("comment_count"));
+            item.put("link", "/discover?action=detail&id=" + postId);
+            feed.add(item);
+        }
+        return feed.size() > 60 ? new ArrayList<>(feed.subList(0, 60)) : feed;
+    }
+
+    /** 下载动态附件，使用原始文件名。 */
+    private void downloadAttachment(HttpServletRequest req, HttpServletResponse resp, User user) throws IOException {
+        long id;
+        try {
+            id = Long.parseLong(param(req, "id"));
+        } catch (Exception e) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        Post post = ServiceFactory.post().find(id);
+        boolean owner = user != null && post != null && post.getUserId() != null
+                && post.getUserId().longValue() == user.getUserId();
+        if (post == null || post.getAttachmentUrl() == null || post.getAttachmentUrl().isEmpty()
+                || (!"APPROVED".equals(post.getStatus()) && !owner)) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        File file = UploadStore.resolveUrl(post.getAttachmentUrl());
+        if (file == null) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        String name = post.getAttachmentName() == null || post.getAttachmentName().isEmpty()
+                ? file.getName() : post.getAttachmentName();
+        String ascii = name.replaceAll("[^\\x20-\\x7E]", "_");
+        String encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20");
+        resp.setContentType("application/octet-stream");
+        resp.setContentLengthLong(file.length());
+        resp.setHeader("Content-Disposition",
+                "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded);
+        try (InputStream in = new FileInputStream(file); OutputStream out = resp.getOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        }
+    }
+
+    /** 只保留文件名本身并限制长度，避免路径和超长名称入库。 */
+    private String displayName(String submitted) {
+        if (submitted == null) {
+            return null;
+        }
+        String name = submitted.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        name = name.replaceAll("[\\r\\n\\t]", "").trim();
+        if (name.isEmpty()) {
+            return "附件";
+        }
+        return name.length() > 120 ? name.substring(0, 120) : name;
+    }
+
+    private String truncate(Object value) {
+        if (value == null) {
+            return "";
+        }
+        String text = String.valueOf(value).trim();
+        return text.length() > 200 ? text.substring(0, 200) + "…" : text;
+    }
+
+    /** 摘要截断：按纯文本长度限制。 */
+    private String truncateText(String text, int limit) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        return trimmed.length() > limit ? trimmed.substring(0, limit) + "…" : trimmed;
+    }
+
+    /** 逗号分隔的标签转列表。 */
+    private List<String> splitTags(Object value) {
+        List<String> list = new ArrayList<>();
+        if (value == null) {
+            return list;
+        }
+        for (String part : String.valueOf(value).split(",")) {
+            String tag = part.trim();
+            if (!tag.isEmpty()) {
+                list.add(tag);
+            }
+        }
+        return list;
+    }
+
+    private String extension(String filename) {
+        if (filename == null || !filename.contains(".")) {
+            return "";
+        }
+        return filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+    }
+}

@@ -1,0 +1,147 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- 空间左侧：个人信息 + 竖排导航。依赖 owner / ownerId / isOwner / spacePage / bg --%>
+<c:set var="spaceAction" value="${ctx}/space${empty spacePage ? '' : '/'}${spacePage}"/>
+<c:if test="${not empty bg.bgUrl}">
+    <style>body { background-image: url('${ctx}${bg.bgUrl}'); background-size: cover; background-attachment: fixed; background-repeat: no-repeat; }</style>
+</c:if>
+<c:if test="${not empty bg.boxBgUrl}">
+    <style>.space-main { background-image: url('${ctx}${bg.boxBgUrl}'); background-size: cover; background-position: center; border-radius: var(--radius); }</style>
+</c:if>
+<aside class="space-side">
+    <div class="space-card space-idcard">
+        <c:choose>
+            <c:when test="${not empty owner.avatar}">
+                <img class="space-avatar-img" src="${ctx}${owner.avatar}" alt="头像">
+            </c:when>
+            <c:otherwise>
+                <span class="avatar space-avatar-xl"><c:out value="${fn:substring(owner.nickname, 0, 1)}"/></span>
+            </c:otherwise>
+        </c:choose>
+        <b class="space-name"><c:out value="${owner.nickname}"/></b>
+        <span class="tiny muted">@<c:out value="${owner.username}"/></span>
+        <div class="space-idcard-badges">
+            <c:choose>
+                <c:when test="${isOwner}">
+                    <c:choose>
+                        <c:when test="${owner.verifyStatus == 'APPROVED'}"><span class="badge badge-secondary">已实名认证</span></c:when>
+                        <c:when test="${owner.verifyStatus == 'REJECTED'}"><span class="badge badge-danger">认证未通过</span></c:when>
+                        <c:otherwise><span class="badge badge-warning">待实名认证</span></c:otherwise>
+                    </c:choose>
+                    <c:if test="${owner.role == 'ADMIN' || owner.role == 'AUDITOR'}">
+                        <span class="badge badge-accent">${owner.role == 'ADMIN' ? '管理员' : '审核员'}</span>
+                    </c:if>
+                </c:when>
+                <c:otherwise>
+                    <a class="btn btn-sm btn-primary space-dm-btn" href="${ctx}/message?to=${ownerId}">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+                             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="5" width="18" height="14" rx="2"/>
+                            <path d="m3 7 9 6 9-6"/>
+                        </svg>
+                        发私信
+                    </a>
+                </c:otherwise>
+            </c:choose>
+        </div>
+        <span class="tiny muted">加入于 <fmt:formatDate value="${owner.createTime}" pattern="yyyy-MM-dd"/></span>
+        <c:if test="${isOwner}">
+            <div class="space-idcard-actions">
+                <c:if test="${owner.verifyStatus != 'APPROVED'}">
+                    <a class="btn btn-sm btn-primary" href="${ctx}/verify">去实名认证</a>
+                </c:if>
+                <c:if test="${owner.role == 'ADMIN' || owner.role == 'AUDITOR'}">
+                    <a class="btn btn-sm btn-ghost" href="${ctx}/admin/dashboard">进入后台</a>
+                </c:if>
+            </div>
+            <details class="space-edit">
+                <summary class="btn btn-sm btn-ghost">✎ 编辑资料</summary>
+                <form class="space-edit-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
+                    <input type="hidden" name="action" value="saveProfile">
+                    <input type="hidden" name="id" value="${ownerId}">
+                    <label class="tiny muted">昵称</label>
+                    <input class="input" type="text" name="nickname" maxlength="20"
+                           value="${fn:escapeXml(owner.nickname)}" placeholder="起一个昵称" required>
+                    <label class="tiny muted">头像（jpg / png / gif / webp，≤5MB）</label>
+                    <input class="input" type="file" name="avatar" accept="image/*">
+                    <button class="btn btn-sm btn-primary" type="submit">保存资料</button>
+                </form>
+            </details>
+        </c:if>
+    </div>
+
+    <nav class="space-card space-side-nav">
+        <a class="${spacePage eq '' ? 'on' : ''}" href="${ctx}/space?id=${ownerId}"><span>🏠</span>主页</a>
+        <a class="${spacePage eq 'photos' ? 'on' : ''}" href="${ctx}/space/photos?id=${ownerId}"><span>🖼</span>照片墙</a>
+        <a class="${spacePage eq 'messages' ? 'on' : ''}" href="${ctx}/space/messages?id=${ownerId}"><span>💬</span>留言板</a>
+        <a class="${spacePage eq 'moments' ? 'on' : ''}" href="${ctx}/space/moments?id=${ownerId}"><span>💭</span>说说</a>
+        <c:if test="${isOwner}">
+            <a class="${spacePage eq 'diary' ? 'on' : ''}" href="${ctx}/space/diary?id=${ownerId}"><span>📔</span>四象限日记</a>
+        </c:if>
+        <a class="${spacePage eq 'projects' ? 'on' : ''}" href="${ctx}/space/projects?id=${ownerId}"><span>🚀</span>项目</a>
+        <a class="${spacePage eq 'life' ? 'on' : ''}" href="${ctx}/space/life?id=${ownerId}"><span>🎮</span>生活</a>
+        <a class="${spacePage eq 'archive' ? 'on' : ''}" href="${ctx}/space/archive?id=${ownerId}"><span>🗂</span>归档</a>
+    </nav>
+
+    <c:if test="${isOwner}">
+        <div class="space-card space-tools">
+            <div class="space-tools-head">
+                <b>空间装扮</b>
+                <span class="tiny muted">仅自己可见</span>
+            </div>
+            <form class="space-tool-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
+                <input type="hidden" name="action" value="uploadBg">
+                <input type="hidden" name="target" value="page">
+                <span class="tool-caption">页面背景</span>
+                <label class="tool-file">
+                    <input type="file" name="bg" accept="image/*" required>
+                    <span class="tool-file-btn">选择图片</span>
+                    <span class="tool-file-name">未选择文件</span>
+                </label>
+                <button class="btn btn-sm btn-primary btn-block" type="submit">上传页面背景</button>
+            </form>
+            <c:if test="${not empty bg.bgUrl}">
+                <form class="tool-reset" method="post" action="${spaceAction}">
+                    <input type="hidden" name="action" value="clearBg">
+                    <input type="hidden" name="target" value="page">
+                    <button class="link-btn" type="submit">恢复默认页面背景</button>
+                </form>
+            </c:if>
+            <div class="tool-sep"></div>
+            <form class="space-tool-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
+                <input type="hidden" name="action" value="uploadBg">
+                <input type="hidden" name="target" value="box">
+                <span class="tool-caption">内容框背景</span>
+                <label class="tool-file">
+                    <input type="file" name="bg" accept="image/*" required>
+                    <span class="tool-file-btn">选择图片</span>
+                    <span class="tool-file-name">未选择文件</span>
+                </label>
+                <button class="btn btn-sm btn-primary btn-block" type="submit">上传内容框背景</button>
+            </form>
+            <c:if test="${not empty bg.boxBgUrl}">
+                <form class="tool-reset" method="post" action="${spaceAction}">
+                    <input type="hidden" name="action" value="clearBg">
+                    <input type="hidden" name="target" value="box">
+                    <button class="link-btn" type="submit">恢复默认内容框背景</button>
+                </form>
+            </c:if>
+        </div>
+    </c:if>
+</aside>
+
+<script>
+    document.addEventListener('change', function (e) {
+        var input = e.target;
+        if (!input || input.type !== 'file') {
+            return;
+        }
+        var label = input.closest('.tool-file');
+        if (!label) {
+            return;
+        }
+        var name = label.querySelector('.tool-file-name');
+        if (name) {
+            name.textContent = input.files && input.files.length ? input.files[0].name : '未选择文件';
+        }
+    });
+</script>
