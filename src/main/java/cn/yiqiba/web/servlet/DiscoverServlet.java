@@ -45,6 +45,10 @@ public class DiscoverServlet extends BaseServlet {
             downloadAttachment(req, resp, user);
             return;
         }
+        if ("downloadComment".equals(param(req, "action"))) {
+            downloadCommentAttachment(req, resp, user);
+            return;
+        }
         if ("detail".equals(param(req, "action"))) {
             long id;
             try {
@@ -55,7 +59,8 @@ public class DiscoverServlet extends BaseServlet {
             }
             try {
                 req.setAttribute("post", ServiceFactory.post().detail(id, user));
-                req.setAttribute("comments", ServiceFactory.post().comments(id));
+                req.setAttribute("comments", ServiceFactory.post().comments(id,
+                        user == null ? 0L : user.getUserId()));
                 req.setAttribute("loginUser", user);
                 forward(req, resp, "discover-detail");
             } catch (BusinessException e) {
@@ -70,13 +75,8 @@ public class DiscoverServlet extends BaseServlet {
                 redirect(req, resp, "/login?redirect=%2Fdiscover%3Faction%3Dcreate");
                 return;
             }
-            User fresh = ServiceFactory.user().findById(user.getUserId());
-            if (fresh == null || !fresh.isVerified()) {
-                flashError(req, "发布动态需要先完成实名认证");
-                redirect(req, resp, "/verify");
-                return;
-            }
             req.setAttribute("categories", ServiceFactory.post().categories());
+            req.setAttribute("myRooms", ServiceFactory.room().listMy(user.getUserId()));
             forward(req, resp, "discover-create");
             return;
         }
@@ -106,12 +106,80 @@ public class DiscoverServlet extends BaseServlet {
                 return;
             }
             try {
-                ServiceFactory.post().addComment(postId, user.getUserId(), param(req, "content"));
+                String imageUrl = null;
+                String attachmentUrl = null;
+                String attachmentName = null;
+                String contentType = req.getContentType();
+                if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+                    Part image = req.getPart("image");
+                    imageUrl = SpaceUploads.saveCommentImage(image, req);
+                    Part attachment = req.getPart("attachment");
+                    attachmentUrl = SpaceUploads.saveCommentAttachment(attachment, req);
+                    attachmentName = displayName(attachment == null ? null : attachment.getSubmittedFileName());
+                }
+                ServiceFactory.post().addComment(postId, user.getUserId(), param(req, "content"),
+                        imageUrl, attachmentUrl, attachmentName);
                 flash(req, "评论已发布");
             } catch (BusinessException e) {
                 flashError(req, e.getMessage());
+            } catch (IllegalStateException e) {
+                flashError(req, "上传文件超过大小限制：图片≤5MB、附件≤20MB");
+            } catch (Exception e) {
+                flashError(req, "评论发布失败，请确认文件格式或大小");
             }
             redirect(req, resp, "/discover?action=detail&id=" + postId);
+            return;
+        }
+        if ("comment/like".equals(action)) {
+            try {
+                long postId = longParam(req, "postId");
+                long commentId = longParam(req, "commentId");
+                JsonUtil.ok(resp, "ok", ServiceFactory.post().toggleCommentLike(postId, commentId, user.getUserId()));
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
+        if ("comment/pin".equals(action)) {
+            try {
+                long postId = longParam(req, "postId");
+                long commentId = longParam(req, "commentId");
+                boolean pinned = "1".equals(param(req, "pinned"));
+                ServiceFactory.post().pinComment(postId, commentId, user.getUserId(), user.isAdmin(), pinned);
+                JsonUtil.ok(resp, pinned ? "评论已置顶" : "已取消置顶");
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
+        if ("comment/delete".equals(action)) {
+            try {
+                long postId = longParam(req, "postId");
+                long commentId = longParam(req, "commentId");
+                ServiceFactory.post().deleteComment(postId, commentId, user.getUserId(), user.isAdmin());
+                JsonUtil.ok(resp, "评论已删除");
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
+        if ("comment/report".equals(action)) {
+            try {
+                long commentId = longParam(req, "commentId");
+                Map<String, Object> comment = ServiceFactory.post().comment(commentId);
+                if (comment == null) {
+                    JsonUtil.fail(resp, "评论不存在或已被删除");
+                    return;
+                }
+                String reason = param(req, "reason");
+                if (reason == null || reason.trim().isEmpty()) {
+                    reason = "评论内容不合适";
+                }
+                ServiceFactory.report().report(user.getUserId(), "COMMENT", commentId, reason);
+                JsonUtil.ok(resp, "举报已提交，管理员会尽快处理");
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
             return;
         }
         if (!"publish".equals(action)) {
@@ -119,12 +187,6 @@ public class DiscoverServlet extends BaseServlet {
             return;
         }
         try {
-            User fresh = ServiceFactory.user().findById(user.getUserId());
-            if (fresh == null || !fresh.isVerified()) {
-                flashError(req, "发布动态需要先完成实名认证");
-                redirect(req, resp, "/verify");
-                return;
-            }
             String title = param(req, "title");
             String category = param(req, "category");
             String tags = param(req, "tags");
@@ -152,8 +214,14 @@ public class DiscoverServlet extends BaseServlet {
                     attachmentName = displayName(attachment.getSubmittedFileName());
                 }
             }
+            long roomId = 0L;
+            try {
+                roomId = Long.parseLong(param(req, "roomId"));
+            } catch (Exception ignored) {
+                // 未选择关联房间
+            }
             ServiceFactory.post().publish(user.getUserId(), title, category, tags, content,
-                    mediaUrl, mediaType, attachmentUrl, attachmentName);
+                    mediaUrl, mediaType, attachmentUrl, attachmentName, roomId);
             flash(req, "动态已发布");
             redirect(req, resp, "/discover");
         } catch (BusinessException e) {
@@ -249,6 +317,44 @@ public class DiscoverServlet extends BaseServlet {
         }
         String name = post.getAttachmentName() == null || post.getAttachmentName().isEmpty()
                 ? file.getName() : post.getAttachmentName();
+        sendFile(resp, file, name);
+    }
+
+    /** 下载评论附件：评论所在动态需已通过审核，作者与管理员可预览未审动态。 */
+    private void downloadCommentAttachment(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException {
+        long commentId;
+        try {
+            commentId = Long.parseLong(param(req, "id"));
+        } catch (Exception e) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        Map<String, Object> comment = ServiceFactory.post().comment(commentId);
+        if (comment == null || comment.get("attachment_url") == null) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        long postId = ((Number) comment.get("post_id")).longValue();
+        Post post = ServiceFactory.post().find(postId);
+        boolean owner = user != null && post != null && post.getUserId() != null
+                && post.getUserId().longValue() == user.getUserId();
+        boolean admin = user != null && user.isAdmin();
+        if (post == null || (!"APPROVED".equals(post.getStatus()) && !owner && !admin)) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        File file = UploadStore.resolveUrl(String.valueOf(comment.get("attachment_url")));
+        if (file == null) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        Object rawName = comment.get("attachment_name");
+        sendFile(resp, file, rawName == null || String.valueOf(rawName).isEmpty()
+                ? file.getName() : String.valueOf(rawName));
+    }
+
+    private void sendFile(HttpServletResponse resp, File file, String name) throws IOException {
         String ascii = name.replaceAll("[^\\x20-\\x7E]", "_");
         String encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20");
         resp.setContentType("application/octet-stream");

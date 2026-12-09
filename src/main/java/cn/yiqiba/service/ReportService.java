@@ -15,7 +15,7 @@ import java.util.Set;
 /** 举报业务：提交、列表与处理。 */
 public class ReportService {
 
-    private static final Set<String> TARGET_TYPES = new HashSet<>(Arrays.asList("ROOM", "POST", "USER"));
+    private static final Set<String> TARGET_TYPES = new HashSet<>(Arrays.asList("ROOM", "POST", "USER", "COMMENT"));
 
     private final ReportDao reportDao = new ReportDaoImpl();
 

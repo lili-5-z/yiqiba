@@ -23,7 +23,9 @@ public class MessageService {
     private final MessageDao messageDao = new MessageDaoImpl();
     private final UserDao userDao = new UserDaoImpl();
 
-    public void send(long fromId, long toId, String content) throws BusinessException {
+    public void send(long fromId, long toId, String content,
+                     String mediaUrl, String attachmentUrl, String attachmentName, String audioUrl)
+            throws BusinessException {
         if (fromId == toId) {
             throw new BusinessException("不能给自己发私信");
         }
@@ -31,17 +33,30 @@ public class MessageService {
             throw new BusinessException("对方用户不存在");
         }
         String text = content == null ? "" : content.trim();
-        if (text.isEmpty() || text.length() > 500) {
-            throw new BusinessException("私信需为 1-500 字");
+        boolean hasImage = mediaUrl != null && !mediaUrl.trim().isEmpty();
+        boolean hasFile = attachmentUrl != null && !attachmentUrl.trim().isEmpty();
+        boolean hasAudio = audioUrl != null && !audioUrl.trim().isEmpty();
+        if (text.isEmpty() && !hasImage && !hasFile && !hasAudio) {
+            throw new BusinessException("私信内容不能为空");
         }
-        Dfa.Result scan = ServiceFactory.sensitive().check(text);
-        if (scan.isHigh()) {
-            throw new BusinessException("私信含高危敏感词，无法发送");
+        if (text.length() > 500) {
+            throw new BusinessException("私信不能超过 500 字");
         }
-        if (scan.isMedium()) {
-            text = scan.getMasked();
+        if (!text.isEmpty()) {
+            Dfa.Result scan = ServiceFactory.sensitive().check(text);
+            if (scan.isHigh()) {
+                throw new BusinessException("私信含高危敏感词，无法发送");
+            }
+            if (scan.isMedium()) {
+                text = scan.getMasked();
+            }
         }
-        messageDao.send(fromId, toId, text);
+        messageDao.send(fromId, toId, text, mediaUrl, hasImage ? "IMAGE" : null,
+                attachmentUrl, attachmentName, audioUrl);
+    }
+
+    public Map<String, Object> find(long messageId) {
+        return messageDao.findById(messageId);
     }
 
     public List<Map<String, Object>> conversation(long me, long other) {
@@ -62,6 +77,14 @@ public class MessageService {
 
     public List<Map<String, Object>> notices(long me) {
         return messageDao.listNotices(me);
+    }
+
+    public List<Map<String, Object>> announcements() {
+        return messageDao.listAnnouncements();
+    }
+
+    public void deleteAnnouncement(long noticeId) {
+        messageDao.deleteAnnouncement(noticeId);
     }
 
     public int markNoticesRead(long me) {

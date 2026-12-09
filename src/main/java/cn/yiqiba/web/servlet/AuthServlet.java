@@ -69,17 +69,17 @@ public class AuthServlet extends BaseServlet {
     private void doRegister(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String username = param(req, "username");
         String nickname = param(req, "nickname");
-        String studentNo = param(req, "studentNo");
+        String email = param(req, "email");
         try {
-            User user = ServiceFactory.user().register(username, req.getParameter("password"), nickname, studentNo);
+            User user = ServiceFactory.user().register(username, req.getParameter("password"), nickname, email);
             req.getSession(true).setAttribute("loginUser", user);
-            flash(req, "注册成功，完成实名认证后即可发布内容");
-            redirect(req, resp, "/verify");
+            flash(req, "注册成功，欢迎来到一起吧");
+            redirect(req, resp, "/home");
         } catch (BusinessException e) {
             req.setAttribute("registerError", e.getMessage());
             req.setAttribute("username", username);
             req.setAttribute("nickname", nickname);
-            req.setAttribute("studentNo", studentNo);
+            req.setAttribute("email", email);
             req.setAttribute("mode", "register");
             forward(req, resp, "login");
         }

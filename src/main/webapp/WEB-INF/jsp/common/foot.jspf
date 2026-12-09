@@ -1,3 +1,4 @@
-<script src="${ctx}/static/js/app.js?v=20261208b"></script>
+<script src="${ctx}/static/js/app.js?v=20261209b"></script>
+<script src="${ctx}/static/js/composer.js?v=20261209b"></script>
 </body>
 </html>

@@ -15,9 +15,10 @@ public class FocusDaoImpl extends BaseDao implements FocusDao {
 
     @Override
     public long insert(FocusRecord record) {
-        String sql = "INSERT INTO focus_record(user_id,room_id,start_time) VALUES(?,?,NOW())";
+        String sql = "INSERT INTO focus_record(user_id,room_id,plan_minutes,start_time) VALUES(?,?,?,NOW())";
         try {
-            Number key = qr.insert(sql, new ScalarHandler<Number>(), record.getUserId(), record.getRoomId());
+            Number key = qr.insert(sql, new ScalarHandler<Number>(), record.getUserId(), record.getRoomId(),
+                    record.getPlanMinutes() == null ? 25 : record.getPlanMinutes());
             return key == null ? 0L : key.longValue();
         } catch (Exception e) {
             throw new RuntimeException("开始专注失败", e);
@@ -67,8 +68,9 @@ public class FocusDaoImpl extends BaseDao implements FocusDao {
     @Override
     public int todayCount(long userId) {
         try {
-            Long n = qr.query("SELECT COUNT(*) FROM focus_record WHERE user_id=? AND DATE(start_time)=CURDATE()",
-                    new ScalarHandler<Long>(), userId);
+            // 只统计已完成（有实际时长）的轮次，避免刚开始的会话被当成一轮
+            Long n = qr.query("SELECT COUNT(*) FROM focus_record WHERE user_id=? AND duration IS NOT NULL "
+                    + "AND DATE(start_time)=CURDATE()", new ScalarHandler<Long>(), userId);
             return n == null ? 0 : n.intValue();
         } catch (Exception e) {
             throw new RuntimeException("统计今日专注次数失败", e);

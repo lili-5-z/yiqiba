@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.Map;
 
 public interface MessageDao {
-    long send(long fromId, long toId, String content);
+    long send(long fromId, long toId, String content,
+              String mediaUrl, String mediaType,
+              String attachmentUrl, String attachmentName, String audioUrl);
+
+    Map<String, Object> findById(long messageId);
 
     List<Map<String, Object>> conversation(long me, long other);
 
@@ -18,7 +22,11 @@ public interface MessageDao {
 
     List<Map<String, Object>> listNotices(long me);
 
+    List<Map<String, Object>> listAnnouncements();
+
     int markAllNoticesRead(long me);
+
+    int deleteAnnouncement(long noticeId);
 
     int unreadNoticeCount(long me);
 

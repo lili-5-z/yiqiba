@@ -2,9 +2,10 @@
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
-<c:set var="pageTitle" value="敏感词库 · 一起吧"/>
-<c:set var="activeNav" value="admin"/>
-<%@ include file="common/header.jspf" %>
+<c:set var="adminPageTitle" value="敏感词库"/>
+<c:set var="adminPageSub" value="维护内容安全过滤规则"/>
+<c:set var="activeAdmin" value="sensitive"/>
+<%@ include file="common/admin-header.jspf" %>
 
 <div class="page">
     <div class="section-head">
@@ -109,4 +110,4 @@
     </div>
 </div>
 
-<%@ include file="common/foot.jspf" %>
+<%@ include file="common/admin-foot.jspf" %>

@@ -30,9 +30,28 @@ public interface PostDao {
     List<String> listCategories();
 
     // ---- 评论 ----
-    long insertComment(long postId, long userId, String content);
+    long insertComment(long postId, long userId, String content,
+                       String mediaUrl, String mediaType,
+                       String attachmentUrl, String attachmentName);
 
-    List<Map<String, Object>> listComments(long postId);
+    /** 置顶优先，其余按新发布在前排序；my_like 标记当前用户是否已点赞。 */
+    List<Map<String, Object>> listComments(long postId, long viewerId);
+
+    Map<String, Object> findComment(long commentId);
+
+    int clearPinned(long postId);
+
+    int setPinned(long commentId, long postId, boolean pinned);
+
+    int deleteComment(long commentId, long postId);
+
+    boolean hasLiked(long commentId, long userId);
+
+    int addLike(long commentId, long userId);
+
+    int removeLike(long commentId, long userId);
+
+    int countLikes(long commentId);
 
     int countComments(long postId);
 }

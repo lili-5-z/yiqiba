@@ -1,6 +1,7 @@
 package cn.yiqiba.web.filter;
 
 import cn.yiqiba.entity.User;
+import cn.yiqiba.service.ServiceFactory;
 
 import javax.servlet.Filter;
 import javax.servlet.FilterChain;
@@ -68,6 +69,23 @@ public class AuthFilter implements Filter {
             }
             return;
         }
+
+        User fresh = ServiceFactory.user().findById(user.getUserId());
+        if (fresh == null || !"ENABLED".equals(fresh.getStatus())) {
+            if (session != null) {
+                session.invalidate();
+            }
+            if (isAjax(req)) {
+                resp.setStatus(401);
+                resp.setContentType("application/json;charset=UTF-8");
+                resp.getWriter().write("{\"code\":401,\"msg\":\"账号已停用，请重新登录\"}");
+            } else {
+                resp.sendRedirect(req.getContextPath() + "/login");
+            }
+            return;
+        }
+        user = fresh;
+        session.setAttribute("loginUser", fresh);
 
         if (path.startsWith("/admin") && !user.isAdmin()) {
             if (isAjax(req)) {

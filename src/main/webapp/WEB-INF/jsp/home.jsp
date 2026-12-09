@@ -32,9 +32,6 @@
                                 <a class="btn btn-primary btn-block mt-16" href="${ctx}/room/list">开始一段专注</a>
                             </c:otherwise>
                         </c:choose>
-                        <c:if test="${freshUser.verifyStatus != 'APPROVED'}">
-                            <a class="btn btn-ghost btn-block mt-10" href="${ctx}/verify">完成实名认证 →</a>
-                        </c:if>
                     </div>
 
                     <div class="card tight">
@@ -230,7 +227,7 @@
                 <div class="card-title"><h3>📌 平台规则</h3></div>
                 <p class="small muted">
                     房间与动态发布后需审核；<br>
-                    发布内容需完成实名认证；<br>
+                    发布内容需遵守社区规范；<br>
                     同一时间只能进行一段专注。
                 </p>
             </div>

@@ -14,7 +14,7 @@ import java.util.Map;
 public class RoomDaoImpl extends BaseDao implements RoomDao {
 
     /** 公共房间查询片段：计算实时进度、房主昵称、成员数、当前用户是否已加入。 */
-    private static final String SELECT = "SELECT r.*, u.nickname AS owner_name, u.verify_status AS owner_verify, "
+    private static final String SELECT = "SELECT r.*, u.nickname AS owner_name, "
             + "(SELECT COUNT(*) FROM room_member m WHERE m.room_id=r.room_id) AS member_count, "
             + "GREATEST(0, r.progress_sec + IF(r.playing=1, TIMESTAMPDIFF(SECOND, r.update_time, NOW()), 0)) AS live_progress, "
             + "EXISTS(SELECT 1 FROM room_member x WHERE x.room_id=r.room_id AND x.user_id=?) AS joined "
@@ -353,13 +353,25 @@ public class RoomDaoImpl extends BaseDao implements RoomDao {
     }
 
     @Override
-    public long addChat(long roomId, long userId, String type, String content, String audioUrl) {
+    public long addChat(long roomId, long userId, String type, String content, String audioUrl,
+                        String mediaUrl, String mediaType, String attachmentUrl, String attachmentName) {
         try {
-            Number key = qr.insert("INSERT INTO room_chat(room_id,user_id,type,content,audio_url) VALUES(?,?,?,?,?)",
-                    new ScalarHandler<Number>(), roomId, userId, type, content, audioUrl);
+            Number key = qr.insert("INSERT INTO room_chat(room_id,user_id,type,content,audio_url,"
+                            + "media_url,media_type,attachment_url,attachment_name) VALUES(?,?,?,?,?,?,?,?,?)",
+                    new ScalarHandler<Number>(), roomId, userId, type, content, audioUrl,
+                    mediaUrl, mediaType, attachmentUrl, attachmentName);
             return key == null ? 0L : key.longValue();
         } catch (Exception e) {
             throw new RuntimeException("发送房间消息失败", e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> findChat(long chatId) {
+        try {
+            return qr.query("SELECT * FROM room_chat WHERE chat_id=?", map(), chatId);
+        } catch (Exception e) {
+            throw new RuntimeException("查询房间消息失败", e);
         }
     }
 

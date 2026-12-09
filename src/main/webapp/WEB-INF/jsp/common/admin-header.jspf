@@ -1,0 +1,71 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="${cookie.theme.value == 'dark' ? 'dark' : 'light'}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${empty adminPageTitle ? '管理后台' : adminPageTitle} · 一起吧</title>
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261209b">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23FF7A45'/><text y='72' x='50' text-anchor='middle' font-size='58'>🌿</text></svg>">
+</head>
+<body class="admin-body">
+<script>window.__CTX__ = '${ctx}';</script>
+<div class="admin-shell">
+    <aside class="admin-sidebar">
+        <a class="admin-brand" href="${ctx}/admin/dashboard">
+            <span class="brand-mark">🌿</span>
+            <span><b>一起吧</b><small>管理后台</small></span>
+        </a>
+        <nav class="admin-nav">
+            <div class="admin-nav-group">
+                <div class="admin-nav-label">概览</div>
+                <a class="admin-nav-link ${activeAdmin == 'dashboard' ? 'active' : ''}" href="${ctx}/admin/dashboard"><span>▦</span>运营概览</a>
+                <a class="admin-nav-link ${activeAdmin == 'analytics' ? 'active' : ''}" href="${ctx}/admin/analytics"><span>◈</span>数据分析</a>
+            </div>
+            <div class="admin-nav-group">
+                <div class="admin-nav-label">内容</div>
+                <a class="admin-nav-link ${activeAdmin == 'content' ? 'active' : ''}" href="${ctx}/admin/content"><span>▤</span>内容审核</a>
+                <a class="admin-nav-link ${activeAdmin == 'reports' ? 'active' : ''}" href="${ctx}/admin/reports"><span>⚑</span>举报管理</a>
+                <a class="admin-nav-link ${activeAdmin == 'notices' ? 'active' : ''}" href="${ctx}/admin/notices"><span>◖</span>公告管理</a>
+                <a class="admin-nav-link ${activeAdmin == 'sensitive' ? 'active' : ''}" href="${ctx}/admin/sensitive"><span>◇</span>敏感词库</a>
+                <a class="admin-nav-link ${activeAdmin == 'rooms' ? 'active' : ''}" href="${ctx}/admin/rooms"><span>▧</span>房间管理</a>
+            </div>
+            <div class="admin-nav-group">
+                <div class="admin-nav-label">用户与运维</div>
+                <a class="admin-nav-link ${activeAdmin == 'users' ? 'active' : ''}" href="${ctx}/admin/users"><span>♙</span>用户管理</a>
+                <a class="admin-nav-link ${activeAdmin == 'feedback' ? 'active' : ''}" href="${ctx}/admin/feedback"><span>✉</span>反馈管理</a>
+                <a class="admin-nav-link ${activeAdmin == 'logs' ? 'active' : ''}" href="${ctx}/admin/logs"><span>≡</span>操作日志</a>
+            </div>
+        </nav>
+        <div class="admin-sidebar-foot">
+            <a class="admin-nav-link" href="${ctx}/home"><span>←</span>返回首页</a>
+            <div class="admin-sidebar-user">
+                <span class="avatar">${fn:substring(sessionScope.loginUser.nickname, 0, 1)}</span>
+                <span><b>${sessionScope.loginUser.nickname}</b><small>管理员</small></span>
+            </div>
+        </div>
+    </aside>
+    <div class="admin-main">
+        <header class="admin-topbar">
+            <div>
+                <h1>${empty adminPageTitle ? '管理后台' : adminPageTitle}</h1>
+                <p>${empty adminPageSub ? '平台运营与内容管理' : adminPageSub}</p>
+            </div>
+            <div class="admin-topbar-actions">
+                <a class="btn btn-ghost btn-sm" href="${ctx}/home">查看前台</a>
+                <button class="icon-btn" type="button" data-theme-toggle title="切换深色模式">${cookie.theme.value == 'dark' ? '☀️' : '🌙'}</button>
+                <a class="icon-btn" href="${ctx}/logout" title="退出登录">⏻</a>
+            </div>
+        </header>
+        <div class="flash-wrap">
+            <c:if test="${not empty sessionScope.flash}">
+                <div class="flash ok">${sessionScope.flash}</div>
+                <c:remove var="flash" scope="session"/>
+            </c:if>
+            <c:if test="${not empty sessionScope.flashError}">
+                <div class="flash err">${sessionScope.flashError}</div>
+                <c:remove var="flashError" scope="session"/>
+            </c:if>
+        </div>
+        <main class="admin-content">

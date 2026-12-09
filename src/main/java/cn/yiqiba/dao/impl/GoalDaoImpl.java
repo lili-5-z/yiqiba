@@ -119,7 +119,7 @@ public class GoalDaoImpl extends BaseDao implements GoalDao {
     @Override
     public List<Map<String, Object>> listMembers(long goalId) {
         try {
-            return qr.query("SELECT u.user_id,u.nickname,u.verify_status,m.join_time, "
+            return qr.query("SELECT u.user_id,u.nickname,m.join_time, "
                             + "COALESCE((SELECT MAX(c.streak_days) FROM checkin c WHERE c.goal_id=m.goal_id AND c.user_id=m.user_id),0) AS max_streak, "
                             + "COALESCE((SELECT SUM(c.streak_days) FROM checkin c WHERE c.goal_id=m.goal_id AND c.user_id=m.user_id),0) AS total_days "
                             + "FROM goal_member m JOIN `user` u ON m.user_id=u.user_id WHERE m.goal_id=? "

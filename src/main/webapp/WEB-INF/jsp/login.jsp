@@ -77,14 +77,14 @@
         </div>
         <div class="demo-accounts">
             演示账号：<b>xiaochen</b> / <b>xiaoyu</b> / <b>xiaolin</b> / <b>newbie</b>，密码均为 <b>123456</b><br>
-            管理后台：<b>admin</b>（管理员）、<b>auditor</b>（审核员），密码同上
+            管理后台：<b>admin</b>（管理员），密码同上
         </div>
     </div>
 
     <!-- 注册表单 -->
     <div id="blk-register" class="book-block book-form">
         <h2>加入一起吧 🌱</h2>
-        <p class="sub">注册后完成实名认证，就可以创建房间和发布内容。</p>
+        <p class="sub">注册后即可创建房间、加入共伴和发布内容。</p>
         <c:if test="${not empty registerError}">
             <div class="form-error mb-16">${registerError}</div>
         </c:if>
@@ -100,9 +100,9 @@
                        placeholder="大家怎么称呼你" required>
             </div>
             <div class="field">
-                <label for="reg-student">学号（可选，认证时填写）</label>
-                <input class="input" id="reg-student" name="studentNo" value="${studentNo}"
-                       placeholder="用于实名认证">
+                <label for="reg-email">邮箱（可选）</label>
+                <input class="input" id="reg-email" type="email" name="email" value="${email}"
+                       placeholder="用于接收账号相关通知">
             </div>
             <div class="field">
                 <label for="reg-password">密码</label>

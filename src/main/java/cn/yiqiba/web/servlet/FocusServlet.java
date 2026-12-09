@@ -2,6 +2,7 @@ package cn.yiqiba.web.servlet;
 
 import cn.yiqiba.entity.FocusRecord;
 import cn.yiqiba.entity.User;
+import cn.yiqiba.service.FocusService;
 import cn.yiqiba.service.ServiceFactory;
 import cn.yiqiba.util.BusinessException;
 import cn.yiqiba.util.JsonUtil;
@@ -28,6 +29,7 @@ public class FocusServlet extends BaseServlet {
         if (active != null) {
             data.put("focusId", active.getFocusId());
             data.put("roomId", active.getRoomId());
+            data.put("planMinutes", active.getPlanMinutes() == null ? 25 : active.getPlanMinutes());
             data.put("startTime", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(active.getStartTime()));
             data.put("elapsedMillis", System.currentTimeMillis() - active.getStartTime().getTime());
         }
@@ -40,9 +42,11 @@ public class FocusServlet extends BaseServlet {
         User user = currentUser(req);
         try {
             if ("/start".equals(action)) {
-                FocusRecord record = ServiceFactory.focus().start(user.getUserId(), longParam(req, "roomId"));
+                int planMinutes = intParam(req, "minutes", FocusService.DEFAULT_PLAN_MINUTES);
+                FocusRecord record = ServiceFactory.focus().start(user.getUserId(), longParam(req, "roomId"), planMinutes);
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("focusId", record.getFocusId());
+                data.put("planMinutes", record.getPlanMinutes());
                 data.put("startTime", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(record.getStartTime()));
                 JsonUtil.ok(resp, "开始专注，加油", data);
             } else if ("/end".equals(action)) {

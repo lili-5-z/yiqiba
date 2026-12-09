@@ -10,13 +10,26 @@ import java.util.Map;
 public class MessageDaoImpl extends BaseDao implements MessageDao {
 
     @Override
-    public long send(long fromId, long toId, String content) {
+    public long send(long fromId, long toId, String content,
+                     String mediaUrl, String mediaType,
+                     String attachmentUrl, String attachmentName, String audioUrl) {
         try {
-            Number key = qr.insert("INSERT INTO private_message(from_id,to_id,content) VALUES(?,?,?)",
-                    new ScalarHandler<Number>(), fromId, toId, content);
+            Number key = qr.insert("INSERT INTO private_message(from_id,to_id,content,media_url,media_type,"
+                            + "attachment_url,attachment_name,audio_url) VALUES(?,?,?,?,?,?,?,?)",
+                    new ScalarHandler<Number>(), fromId, toId, content,
+                    mediaUrl, mediaType, attachmentUrl, attachmentName, audioUrl);
             return key == null ? 0L : key.longValue();
         } catch (Exception e) {
             throw new RuntimeException("发送私信失败", e);
+        }
+    }
+
+    @Override
+    public Map<String, Object> findById(long messageId) {
+        try {
+            return qr.query("SELECT * FROM private_message WHERE message_id=?", map(), messageId);
+        } catch (Exception e) {
+            throw new RuntimeException("查询私信失败", e);
         }
     }
 
@@ -40,7 +53,11 @@ public class MessageDaoImpl extends BaseDao implements MessageDao {
     public List<Map<String, Object>> conversations(long me) {
         String sql = "SELECT m.*, "
                 + "CASE WHEN m.from_id=? THEN m.to_id ELSE m.from_id END AS other_id, "
-                + "u.nickname AS other_name, u.avatar AS other_avatar "
+                + "u.nickname AS other_name, u.avatar AS other_avatar, "
+                + "CASE WHEN m.audio_url IS NOT NULL THEN '[语音]' "
+                + "WHEN m.media_type='IMAGE' THEN '[图片]' "
+                + "WHEN m.attachment_url IS NOT NULL THEN '[文件]' "
+                + "ELSE m.content END AS preview "
                 + "FROM private_message m "
                 + "JOIN `user` u ON u.user_id = CASE WHEN m.from_id=? THEN m.to_id ELSE m.from_id END "
                 + "WHERE m.message_id IN ("
@@ -94,6 +111,25 @@ public class MessageDaoImpl extends BaseDao implements MessageDao {
                     + "ORDER BY notice_id DESC LIMIT 50", mapList(), me);
         } catch (Exception e) {
             throw new RuntimeException("查询通知失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listAnnouncements() {
+        try {
+            return qr.query("SELECT * FROM user_notice WHERE user_id IS NULL AND type='SYSTEM' "
+                    + "ORDER BY notice_id DESC LIMIT 100", mapList());
+        } catch (Exception e) {
+            throw new RuntimeException("查询公告失败", e);
+        }
+    }
+
+    @Override
+    public int deleteAnnouncement(long noticeId) {
+        try {
+            return qr.update("DELETE FROM user_notice WHERE notice_id=? AND user_id IS NULL AND type='SYSTEM'", noticeId);
+        } catch (Exception e) {
+            throw new RuntimeException("删除公告失败", e);
         }
     }
 

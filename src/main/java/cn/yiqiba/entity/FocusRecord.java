@@ -9,6 +9,7 @@ public class FocusRecord {
     private Long roomId;
     private Date startTime;
     private Date endTime;
+    private Integer planMinutes;
     private Integer duration;
 
     public Long getFocusId() { return focusId; }
@@ -21,6 +22,8 @@ public class FocusRecord {
     public void setStartTime(Date startTime) { this.startTime = startTime; }
     public Date getEndTime() { return endTime; }
     public void setEndTime(Date endTime) { this.endTime = endTime; }
+    public Integer getPlanMinutes() { return planMinutes; }
+    public void setPlanMinutes(Integer planMinutes) { this.planMinutes = planMinutes; }
     public Integer getDuration() { return duration; }
     public void setDuration(Integer duration) { this.duration = duration; }
 }

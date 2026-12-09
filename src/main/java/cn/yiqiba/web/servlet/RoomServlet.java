@@ -15,9 +15,15 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.Part;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** 房间相关：列表、详情、创建、加入、退出与房主控制。 */
@@ -73,6 +79,10 @@ public class RoomServlet extends BaseServlet {
             if ("/chat/list".equals(action)) {
                 JsonUtil.ok(resp, "ok", ServiceFactory.room().chatList(longParam(req, "roomId"),
                         longParam(req, "after")));
+                return;
+            }
+            if ("/chat/download".equals(action)) {
+                downloadChatAttachment(req, resp, user);
                 return;
             }
             if ("/stroke/list".equals(action)) {
@@ -195,11 +205,29 @@ public class RoomServlet extends BaseServlet {
             if ("/chat/send".equals(action)) {
                 long chatRoomId = longParam(req, "roomId");
                 String content = param(req, "content");
-                long chatId = ServiceFactory.room().chat(chatRoomId, user.getUserId(), content);
+                String imageUrl = null;
+                String attachmentUrl = null;
+                String attachmentName = null;
+                String audioUrl = null;
+                String contentType = req.getContentType();
+                if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+                    Part image = req.getPart("image");
+                    imageUrl = SpaceUploads.saveChatImage(image, chatRoomId);
+                    Part attachment = req.getPart("attachment");
+                    attachmentUrl = SpaceUploads.saveChatAttachment(attachment, chatRoomId);
+                    attachmentName = displayName(attachment == null ? null : attachment.getSubmittedFileName());
+                    Part audio = req.getPart("audio");
+                    audioUrl = SpaceUploads.saveAudio(audio, req);
+                }
+                long chatId = ServiceFactory.room().chatRich(chatRoomId, user.getUserId(), content,
+                        imageUrl, attachmentUrl, attachmentName, audioUrl);
                 // 持久化 + 敏感词过滤完成后，实时推给 WS 在线成员驱动弹幕层
-                cn.yiqiba.web.ws.PlayerSyncEndpoint.broadcastChat(chatRoomId,
-                        chatFrame(chatId, user, ServiceFactory.room().safeText(content)));
-                JsonUtil.ok(resp, "消息已发送");
+                String safe = content == null ? "" : ServiceFactory.room().safeText(content);
+                if (!safe.isEmpty()) {
+                    cn.yiqiba.web.ws.PlayerSyncEndpoint.broadcastChat(chatRoomId,
+                            chatFrame(chatId, user, safe));
+                }
+                JsonUtil.ok(resp, "消息已发送", chatId);
                 return;
             }
             if ("/netease/configure".equals(action)) {
@@ -360,6 +388,10 @@ public class RoomServlet extends BaseServlet {
             }
         } catch (BusinessException e) {
             JsonUtil.fail(resp, e.getMessage());
+        } catch (IllegalStateException e) {
+            JsonUtil.fail(resp, "上传文件超过大小限制：图片≤5MB、附件/语音≤20MB");
+        } catch (Exception e) {
+            JsonUtil.fail(resp, "操作失败，请确认文件格式或大小");
         }
     }
 
@@ -385,6 +417,67 @@ public class RoomServlet extends BaseServlet {
         } catch (Exception e) {
             return defaultValue;
         }
+    }
+
+    /** 下载房间聊天附件，仅能访问可进入房间的用户可下载。 */
+    private void downloadChatAttachment(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException {
+        long chatId;
+        try {
+            chatId = Long.parseLong(param(req, "id"));
+        } catch (Exception e) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        Map<String, Object> chat = ServiceFactory.room().chatMessage(chatId);
+        if (chat == null || chat.get("attachment_url") == null) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        long roomId = ((Number) chat.get("room_id")).longValue();
+        try {
+            ServiceFactory.room().detail(roomId, user == null ? 0L : user.getUserId(), user);
+        } catch (BusinessException e) {
+            resp.sendError(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        File file = cn.yiqiba.util.UploadStore.resolveUrl(String.valueOf(chat.get("attachment_url")));
+        if (file == null) {
+            resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return;
+        }
+        Object rawName = chat.get("attachment_name");
+        String name = rawName == null || String.valueOf(rawName).isEmpty()
+                ? file.getName() : String.valueOf(rawName);
+        String ascii = name.replaceAll("[^\\x20-\\x7E]", "_");
+        String encoded = URLEncoder.encode(name, "UTF-8").replace("+", "%20");
+        resp.setContentType("application/octet-stream");
+        resp.setContentLengthLong(file.length());
+        resp.setHeader("Content-Disposition",
+                "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded);
+        try (InputStream in = new FileInputStream(file); OutputStream out = resp.getOutputStream()) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        }
+    }
+
+    private String displayName(String submitted) {
+        if (submitted == null) {
+            return null;
+        }
+        String name = submitted.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        if (slash >= 0) {
+            name = name.substring(slash + 1);
+        }
+        name = name.replaceAll("[\\r\\n\\t]", "").trim();
+        if (name.isEmpty()) {
+            return "附件";
+        }
+        return name.length() > 120 ? name.substring(0, 120) : name;
     }
 
     /** 组装聊天广播帧；内容可能被敏感词过滤改写，以入库后的安全文本为准。 */

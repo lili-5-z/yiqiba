@@ -87,7 +87,6 @@ public class SpaceServlet extends BaseServlet {
             req.setAttribute("myRooms", ServiceFactory.room().listMy(ownerId));
             req.setAttribute("myGoals", ServiceFactory.goal().listMy(ownerId));
             req.setAttribute("myPosts", ServiceFactory.post().listByUser(ownerId));
-            req.setAttribute("latestVerify", ServiceFactory.verify().latest(ownerId));
         }
 
         switch (page) {

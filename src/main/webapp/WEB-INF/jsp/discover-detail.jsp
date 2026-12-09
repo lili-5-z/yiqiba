@@ -80,6 +80,7 @@
     </article>
 
     <section class="card detail-comments">
+        <c:set var="canPin" value="${not empty sessionScope.loginUser and (sessionScope.loginUser.userId == post.user_id or sessionScope.loginUser.role == 'ADMIN')}"/>
         <h3 class="section-title" style="margin-top:0;">💬 评论 <span class="num">${fn:length(comments)}</span></h3>
 
         <c:choose>
@@ -87,9 +88,10 @@
                 <div class="empty" style="padding:20px;"><span class="emoji">🌱</span>还没有评论，来说两句吧</div>
             </c:when>
             <c:otherwise>
-                <div class="comment-list">
+                <div class="comment-list" id="commentList">
                     <c:forEach var="cm" items="${comments}">
-                        <div class="comment-item">
+                        <c:set var="canDelete" value="${canPin or (not empty sessionScope.loginUser and sessionScope.loginUser.userId == cm.user_id)}"/>
+                        <div class="comment-item ${cm.pinned ? 'pinned' : ''}" data-comment-id="${cm.comment_id}">
                             <a class="comment-avatar" href="${ctx}/space?id=${cm.user_id}">
                                 <c:choose>
                                     <c:when test="${not empty cm.author_avatar}">
@@ -104,8 +106,40 @@
                                 <div class="comment-meta">
                                     <b><c:out value="${cm.author_name}"/></b>
                                     <small><fmt:formatDate value="${cm.create_time}" pattern="MM-dd HH:mm"/></small>
+                                    <c:if test="${cm.pinned}">
+                                        <span class="comment-pin-badge">📌 置顶</span>
+                                    </c:if>
                                 </div>
-                                <div class="comment-content"><c:out value="${cm.content}"/></div>
+                                <c:if test="${not empty cm.content}">
+                                    <div class="comment-content"><c:out value="${cm.content}"/></div>
+                                </c:if>
+                                <c:if test="${not empty cm.media_url}">
+                                    <img class="comment-image" src="${ctx}${cm.media_url}" alt="评论图片" loading="lazy">
+                                </c:if>
+                                <c:if test="${not empty cm.attachment_url}">
+                                    <a class="comment-file" href="${ctx}/discover?action=downloadComment&id=${cm.comment_id}">
+                                        <span>📎</span>
+                                        <span class="comment-file-name"><c:out value="${cm.attachment_name}"/></span>
+                                        <span class="comment-file-op">下载</span>
+                                    </a>
+                                </c:if>
+                                <div class="comment-actions">
+                                    <button class="comment-action ${cm.my_like > 0 ? 'liked' : ''}" type="button"
+                                            data-comment-like data-count="${cm.like_count}">
+                                        <span class="comment-like-ico">${cm.my_like > 0 ? '❤️' : '🤍'}</span>
+                                        <span class="comment-like-count">${cm.like_count}</span>
+                                    </button>
+                                    <button class="comment-action" type="button" data-comment-report>举报</button>
+                                    <c:if test="${canPin}">
+                                        <button class="comment-action" type="button"
+                                                data-comment-pin data-pinned="${cm.pinned}">
+                                            ${cm.pinned ? '取消置顶' : '置顶'}
+                                        </button>
+                                    </c:if>
+                                    <c:if test="${canDelete}">
+                                        <button class="comment-action danger" type="button" data-comment-delete>删除</button>
+                                    </c:if>
+                                </div>
                             </div>
                         </div>
                     </c:forEach>
@@ -116,14 +150,28 @@
         <div class="comment-form-wrap">
             <c:choose>
                 <c:when test="${not empty sessionScope.loginUser}">
-                    <form class="comment-form" method="post" action="${ctx}/discover">
+                    <form class="comment-form composer" method="post" action="${ctx}/discover"
+                          enctype="multipart/form-data" data-composer>
                         <input type="hidden" name="action" value="comment">
                         <input type="hidden" name="postId" value="${post.post_id}">
                         <textarea class="input comment-input" name="content" maxlength="300" rows="3"
-                                  placeholder="写下你的评论…" required></textarea>
-                        <div class="comment-form-foot">
-                            <span class="muted small">友善交流，最多 300 字</span>
-                            <button class="btn btn-primary btn-sm" type="submit">发表评论</button>
+                                  placeholder="写下你的评论…可上传图片或文件" data-composer-input></textarea>
+                        <div class="composer-preview" data-composer-preview hidden></div>
+                        <div class="comment-form-foot composer-bar">
+                            <div class="composer-tools">
+                                <button class="composer-tool" type="button" data-composer-emoji>😊 表情</button>
+                                <label class="composer-tool">🖼 图片
+                                    <input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp"
+                                           data-composer-image hidden>
+                                </label>
+                                <label class="composer-tool">📎 文件
+                                    <input type="file" name="attachment" data-composer-file hidden>
+                                </label>
+                            </div>
+                            <div class="composer-submit">
+                                <span class="muted small">友善交流，最多 300 字</span>
+                                <button class="btn btn-primary btn-sm" type="submit">发表评论</button>
+                            </div>
                         </div>
                     </form>
                 </c:when>
@@ -138,5 +186,89 @@
         </div>
     </section>
 </div>
+
+<script>
+    (function () {
+        var postId = '${post.post_id}';
+        var form = document.querySelector('.comment-form[data-composer]');
+        if (form) {
+            form.addEventListener('submit', function (evt) {
+                if (!window.YQBComposer.hasContent(form)) {
+                    evt.preventDefault();
+                    window.YQB.toast('写点内容，或添加图片/文件', 'err');
+                }
+            });
+        }
+
+        var list = document.getElementById('commentList');
+        if (!list) { return; }
+
+        function refresh() { window.location.reload(); }
+
+        list.addEventListener('click', function (evt) {
+            var item = evt.target.closest('[data-comment-id]');
+            if (!item) { return; }
+            var commentId = item.getAttribute('data-comment-id');
+
+            var like = evt.target.closest('[data-comment-like]');
+            if (like) {
+                if (like.disabled) { return; }
+                like.disabled = true;
+                window.YQB.post('/discover', {
+                    action: 'comment/like', postId: postId, commentId: commentId
+                }).then(function (res) {
+                    like.disabled = false;
+                    if (res.code !== 0) { window.YQB.toast(res.msg, 'err'); return; }
+                    like.classList.toggle('liked', !!res.data.liked);
+                    like.querySelector('.comment-like-ico').textContent = res.data.liked ? '❤️' : '🤍';
+                    like.querySelector('.comment-like-count').textContent = res.data.count;
+                });
+                return;
+            }
+
+            var pin = evt.target.closest('[data-comment-pin]');
+            if (pin) {
+                var next = pin.getAttribute('data-pinned') === 'true' ? 0 : 1;
+                window.YQB.post('/discover', {
+                    action: 'comment/pin', postId: postId, commentId: commentId, pinned: next
+                }).then(function (res) {
+                    window.YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
+                    if (res.code === 0) { refresh(); }
+                });
+                return;
+            }
+
+            var del = evt.target.closest('[data-comment-delete]');
+            if (del) {
+                if (!window.confirm('确定删除这条评论吗？')) { return; }
+                window.YQB.post('/discover', {
+                    action: 'comment/delete', postId: postId, commentId: commentId
+                }).then(function (res) {
+                    window.YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
+                    if (res.code === 0) { refresh(); }
+                });
+                return;
+            }
+
+            var report = evt.target.closest('[data-comment-report]');
+            if (report) {
+                window.YQBComposer.prompt({
+                    title: '举报评论',
+                    hint: '请说明这条评论的问题，管理员会尽快处理。',
+                    placeholder: '例如：人身攻击、广告引流、不友善内容',
+                    confirmText: '提交举报',
+                    maxLength: 200
+                }).then(function (reason) {
+                    if (!reason) { return; }
+                    window.YQB.post('/discover', {
+                        action: 'comment/report', commentId: commentId, reason: reason
+                    }).then(function (res) {
+                        window.YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
+                    });
+                });
+            }
+        });
+    })();
+</script>
 
 <%@ include file="common/foot.jspf" %>

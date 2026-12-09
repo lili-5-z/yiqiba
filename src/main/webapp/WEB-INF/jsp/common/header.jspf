@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${empty pageTitle ? '一起吧 · 陪伴式同步共伴平台' : pageTitle}</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261208b">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261209b">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23FF7A45'/><text y='72' x='50' text-anchor='middle' font-size='58'>🌿</text></svg>">
 </head>
 <body>
@@ -27,7 +27,7 @@
         <c:if test="${not empty sessionScope.loginUser}">
             <a class="nav-link ${activeNav == 'profile' ? 'active' : ''}" href="${ctx}/space">我的空间</a>
         </c:if>
-        <c:if test="${sessionScope.loginUser.role == 'ADMIN' || sessionScope.loginUser.role == 'AUDITOR'}">
+        <c:if test="${sessionScope.loginUser.role == 'ADMIN'}">
             <a class="nav-link ${activeNav == 'admin' ? 'active' : ''}" href="${ctx}/admin/dashboard">后台</a>
         </c:if>
     </div>
@@ -47,13 +47,7 @@
                     </c:choose>
                     <span class="meta-text">
                         <b>${sessionScope.loginUser.nickname}</b>
-                        <small>
-                            <c:choose>
-                                <c:when test="${sessionScope.loginUser.verifyStatus == 'APPROVED'}">已实名</c:when>
-                                <c:when test="${sessionScope.loginUser.verifyStatus == 'REJECTED'}">认证未通过</c:when>
-                                <c:otherwise>待认证</c:otherwise>
-                            </c:choose>
-                        </small>
+                        <small>${sessionScope.loginUser.role == 'ADMIN' ? '管理员' : '普通用户'}</small>
                     </span>
                 </a>
                 <a class="icon-btn" href="${ctx}/logout" title="退出登录">⏻</a>

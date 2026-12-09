@@ -176,17 +176,6 @@
                         </div>
                     </div>
 
-                    <c:if test="${not empty latestVerify}">
-                        <div class="card">
-                            <div class="card-title"><h3>🪪 认证记录</h3><a class="link" href="${ctx}/verify">查看详情</a></div>
-                            <div class="meta-grid">
-                                <div class="meta-box"><small>真实姓名</small><b>${latestVerify.realName}</b></div>
-                                <div class="meta-box"><small>学号</small><b class="num">${latestVerify.studentNo}</b></div>
-                                <div class="meta-box"><small>状态</small><b>${latestVerify.status == 'APPROVED' ? '已通过' : (latestVerify.status == 'REJECTED' ? '已驳回' : '审核中')}</b></div>
-                                <div class="meta-box"><small>提交时间</small><b><fmt:formatDate value="${latestVerify.createTime}" pattern="yyyy-MM-dd"/></b></div>
-                            </div>
-                        </div>
-                    </c:if>
                 </c:when>
                 <c:otherwise>
                     <div class="card space-visitor">

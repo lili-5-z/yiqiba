@@ -1,5 +1,6 @@
 package cn.yiqiba.service;
 
+import cn.yiqiba.dao.AdminDao;
 import cn.yiqiba.dao.CheckinDao;
 import cn.yiqiba.dao.FocusDao;
 import cn.yiqiba.dao.GoalDao;
@@ -7,7 +8,7 @@ import cn.yiqiba.dao.PostDao;
 import cn.yiqiba.dao.ReportDao;
 import cn.yiqiba.dao.RoomDao;
 import cn.yiqiba.dao.UserDao;
-import cn.yiqiba.dao.VerifyDao;
+import cn.yiqiba.dao.impl.AdminDaoImpl;
 import cn.yiqiba.dao.impl.CheckinDaoImpl;
 import cn.yiqiba.dao.impl.FocusDaoImpl;
 import cn.yiqiba.dao.impl.GoalDaoImpl;
@@ -15,14 +16,13 @@ import cn.yiqiba.dao.impl.PostDaoImpl;
 import cn.yiqiba.dao.impl.ReportDaoImpl;
 import cn.yiqiba.dao.impl.RoomDaoImpl;
 import cn.yiqiba.dao.impl.UserDaoImpl;
-import cn.yiqiba.dao.impl.VerifyDaoImpl;
 
 import java.text.SimpleDateFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 后台业务：统计概览、用户列表、CSV 导出与举报处理。 */
+/** 后台业务：统计概览、数据分析、用户列表与 CSV 导出。 */
 public class AdminService {
 
     private final UserDao userDao = new UserDaoImpl();
@@ -31,8 +31,8 @@ public class AdminService {
     private final GoalDao goalDao = new GoalDaoImpl();
     private final CheckinDao checkinDao = new CheckinDaoImpl();
     private final ReportDao reportDao = new ReportDaoImpl();
-    private final VerifyDao verifyDao = new VerifyDaoImpl();
     private final PostDao postDao = new PostDaoImpl();
+    private final AdminDao adminDao = new AdminDaoImpl();
 
     public Map<String, Object> dashboard() {
         Map<String, Object> map = new LinkedHashMap<>();
@@ -42,31 +42,56 @@ public class AdminService {
         map.put("pendingRooms", roomDao.countByStatus("PENDING"));
         map.put("focusToday", focusDao.countToday());
         map.put("focusCount", focusDao.countAll());
+        map.put("focusMinutes", adminDao.focusMinutesTotal());
+        map.put("activeUsers7", adminDao.activeUsers(7));
         map.put("goalCount", goalDao.countAll());
         map.put("goalActive", goalDao.countActive());
         map.put("checkinToday", checkinDao.countToday());
         map.put("checkinCount", checkinDao.countAll());
         map.put("postCount", postDao.countAll());
         map.put("pendingPosts", postDao.countByStatus("PENDING"));
-        map.put("pendingVerifies", verifyDao.countPending());
         map.put("pendingReports", reportDao.countPending());
+        map.put("pendingFeedback", ServiceFactory.message().pendingFeedbackCount());
         return map;
+    }
+
+    public Map<String, Object> analytics(int days) {
+        int range = days == 30 ? 30 : 7;
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("days", range);
+        map.put("userSeries", adminDao.dailyUsers(range));
+        map.put("roomSeries", adminDao.dailyRooms(range));
+        map.put("postSeries", adminDao.dailyPosts(range));
+        map.put("focusSeries", adminDao.dailyFocusMinutes(range));
+        map.put("activeUsers", adminDao.activeUsers(range));
+        map.put("focusMinutes", adminDao.focusMinutesTotal());
+        return map;
+    }
+
+    public List<Map<String, Object>> logs(int limit) {
+        return adminDao.listLogs(limit);
+    }
+
+    public void log(long adminId, String action, String targetType, Long targetId, String detail) {
+        adminDao.insertLog(adminId, action, targetType, targetId, detail);
     }
 
     public String exportUsersCsv() {
         List<Map<String, Object>> users = userDao.listAll();
         SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd HH:mm");
         StringBuilder sb = new StringBuilder();
-        sb.append("用户ID,账号,昵称,学号,角色,认证状态,注册时间\r\n");
+        sb.append("用户ID,账号,昵称,邮箱,角色,状态,注册时间,最后登录\r\n");
         for (Map<String, Object> user : users) {
             sb.append(cell(user.get("user_id"))).append(',')
                     .append(cell(user.get("username"))).append(',')
                     .append(cell(user.get("nickname"))).append(',')
-                    .append(cell(user.get("student_no"))).append(',')
+                    .append(cell(user.get("email"))).append(',')
                     .append(cell(user.get("role"))).append(',')
-                    .append(cell(user.get("verify_status"))).append(',')
+                    .append(cell(user.get("status"))).append(',')
                     .append(cell(user.get("create_time") instanceof java.util.Date
-                            ? fmt.format((java.util.Date) user.get("create_time")) : null))
+                            ? fmt.format((java.util.Date) user.get("create_time")) : null)).append(',')
+                    .append(cell(user.get("last_login") instanceof java.util.Date
+                            ? fmt.format((java.util.Date) user.get("last_login")) : null))
                     .append("\r\n");
         }
         return sb.toString();

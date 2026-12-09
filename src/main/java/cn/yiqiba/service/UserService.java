@@ -17,12 +17,13 @@ public class UserService {
 
     private static final int MAX_FAIL = 5;
     private static final long LOCK_MILLIS = 10 * 60 * 1000L;
+    private static final String EMAIL_PATTERN = "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$";
 
     private static final ConcurrentMap<String, Attempt> ATTEMPTS = new ConcurrentHashMap<>();
 
     private final UserDao userDao = new UserDaoImpl();
 
-    private static final class Attempt {
+    private static class Attempt {
         private int count;
         private long lockUntil;
     }
@@ -49,26 +50,35 @@ public class UserService {
                 }
                 throw new BusinessException("账号或密码错误，还可尝试 " + (MAX_FAIL - attempt.count) + " 次");
             }
+            if (!"ENABLED".equals(user.getStatus())) {
+                throw new BusinessException("账号已被禁用，请联系管理员");
+            }
             attempt.count = 0;
             attempt.lockUntil = 0;
+            userDao.updateLastLogin(user.getUserId());
+            user.setLastLogin(new java.util.Date());
             return user;
         }
     }
 
-    public User register(String username, String password, String nickname, String studentNo) throws BusinessException {
+    public User register(String username, String password, String nickname, String email) throws BusinessException {
         String uname = BeanValidator.username(username);
         String nick = BeanValidator.length(nickname, "昵称", 50);
         String pwd = BeanValidator.password(password);
+        String mail = normalizeEmail(email);
         if (userDao.findByUsername(uname) != null) {
             throw new BusinessException("该账号已被注册");
+        }
+        if (mail != null && userDao.findByEmail(mail) != null) {
+            throw new BusinessException("该邮箱已被使用");
         }
         User user = new User();
         user.setUsername(uname);
         user.setPassword(PasswordUtil.hash(pwd));
+        user.setEmail(mail);
         user.setNickname(nick);
-        user.setStudentNo(studentNo == null || studentNo.trim().isEmpty() ? null : studentNo.trim());
         user.setRole("USER");
-        user.setVerifyStatus("PENDING");
+        user.setStatus("ENABLED");
         user.setUserId(userDao.insert(user));
         return user;
     }
@@ -92,7 +102,26 @@ public class UserService {
         return userDao.listAll();
     }
 
+    public List<Map<String, Object>> listAdmin(String keyword, String status, int offset, int limit) {
+        return userDao.listAdmin(keyword, status, offset, limit);
+    }
+
+    public long countAdmin(String keyword, String status) {
+        return userDao.countAdmin(keyword, status);
+    }
+
     public int countAll() {
         return userDao.countAll();
+    }
+
+    public static String normalizeEmail(String email) throws BusinessException {
+        if (email == null || email.trim().isEmpty()) {
+            return null;
+        }
+        String mail = email.trim();
+        if (mail.length() > 120 || !mail.matches(EMAIL_PATTERN)) {
+            throw new BusinessException("邮箱格式不正确");
+        }
+        return mail.toLowerCase(java.util.Locale.ROOT);
     }
 }

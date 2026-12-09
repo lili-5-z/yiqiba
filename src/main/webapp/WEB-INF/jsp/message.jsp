@@ -76,8 +76,8 @@
                                             <small><fmt:formatDate value="${conv.create_time}" pattern="MM-dd HH:mm"/></small>
                                         </div>
                                         <div class="conv-last">
-                                            <c:out value="${conv.content}"/>
-                                            <c:if test="${conv.is_read == 0 && conv.to_id == sessionScope.loginUser.userId}">
+                                            <c:out value="${conv.preview}"/>
+                                            <c:if test="${not conv.is_read && conv.to_id == sessionScope.loginUser.userId}">
                                                 <span class="dot-unread"></span>
                                             </c:if>
                                         </div>
@@ -108,7 +108,7 @@
                             <c:otherwise>
                                 <div class="notice-list full">
                                     <c:forEach var="n" items="${notices}">
-                                        <div class="notice-item ${n.is_read == 0 ? 'unread' : ''}">
+                                        <div class="notice-item ${not n.is_read ? 'unread' : ''}">
                                             <span class="notice-type notice-${n.type}">
                                                 <c:choose>
                                                     <c:when test="${n.type == 'MENTION'}">@提及</c:when>
@@ -236,7 +236,25 @@
                                                 </c:choose>
                                             </a>
                                             <div class="chat-bubble-wrap">
-                                                <div class="chat-bubble ${mine ? 'me' : 'other'}"><c:out value="${msg.content}"/></div>
+                                                <c:if test="${not empty msg.content}">
+                                                    <div class="chat-bubble ${mine ? 'me' : 'other'}"><c:out value="${msg.content}"/></div>
+                                                </c:if>
+                                                <c:if test="${msg.media_type == 'IMAGE' and not empty msg.media_url}">
+                                                    <a href="${ctx}${msg.media_url}" target="_blank" rel="noopener">
+                                                        <img class="chat-media-image" src="${ctx}${msg.media_url}" alt="图片消息" loading="lazy">
+                                                    </a>
+                                                </c:if>
+                                                <c:if test="${not empty msg.audio_url}">
+                                                    <audio class="chat-media-audio" controls preload="metadata"
+                                                           src="${ctx}${msg.audio_url}"></audio>
+                                                </c:if>
+                                                <c:if test="${not empty msg.attachment_url}">
+                                                    <a class="chat-media-file" href="${ctx}/message?action=download&id=${msg.message_id}">
+                                                        <span>📎</span>
+                                                        <span><c:out value="${msg.attachment_name}"/></span>
+                                                        <small>下载</small>
+                                                    </a>
+                                                </c:if>
                                                 <small class="chat-time"><fmt:formatDate value="${msg.create_time}" pattern="MM-dd HH:mm"/></small>
                                             </div>
                                         </div>
@@ -245,12 +263,27 @@
                             </c:choose>
                         </div>
 
-                        <form class="chat-form" method="post" action="${ctx}/message">
+                        <form class="chat-form composer" method="post" action="${ctx}/message"
+                              enctype="multipart/form-data" data-composer id="messageComposer">
                             <input type="hidden" name="action" value="send">
                             <input type="hidden" name="to" value="${chatUser.userId}">
                             <textarea class="input" name="content" rows="2" maxlength="500"
-                                      placeholder="说点什么…（@昵称 可提醒对方）" required></textarea>
-                            <button class="btn btn-primary" type="submit">发送</button>
+                                      placeholder="说点什么…可发图片、文件或语音" data-composer-input></textarea>
+                            <div class="composer-preview" data-composer-preview hidden></div>
+                            <div class="composer-bar">
+                                <div class="composer-tools">
+                                    <button class="composer-tool" type="button" data-composer-emoji>😊 表情</button>
+                                    <label class="composer-tool">🖼 图片
+                                        <input type="file" name="image" accept="image/jpeg,image/png,image/gif,image/webp"
+                                               data-composer-image hidden>
+                                    </label>
+                                    <label class="composer-tool">📎 文件
+                                        <input type="file" name="attachment" data-composer-file hidden>
+                                    </label>
+                                    <button class="composer-tool" type="button" data-composer-voice>🎙️ 语音</button>
+                                </div>
+                                <button class="btn btn-primary" type="submit">发送</button>
+                            </div>
                         </form>
                     </div>
                 </c:when>
@@ -279,6 +312,29 @@
         var body = document.getElementById('chatBody');
         if (body) {
             body.scrollTop = body.scrollHeight;
+        }
+
+        var form = document.getElementById('messageComposer');
+        if (form) {
+            form.addEventListener('submit', function (evt) {
+                evt.preventDefault();
+                if (!window.YQBComposer.hasContent(form)) {
+                    window.YQB.toast('写点内容，或添加图片/文件/语音', 'err');
+                    return;
+                }
+                var btn = form.querySelector('button[type="submit"]');
+                if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
+                fetch(form.action, {
+                    method: 'POST',
+                    body: window.YQBComposer.build(form),
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                }).then(function () {
+                    window.location.reload();
+                }).catch(function () {
+                    if (btn) { btn.disabled = false; btn.textContent = '发送'; }
+                    window.YQB.toast('发送失败，请检查网络', 'err');
+                });
+            });
         }
     })();
 </script>

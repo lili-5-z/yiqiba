@@ -136,6 +136,71 @@ public final class SpaceUploads {
 
     /** 保存动态附件（文档、压缩包等），空文件返回 null。 */
     public static String saveAttachment(Part part, HttpServletRequest req) throws IOException, BusinessException {
+        return saveAttachment(part, "post");
+    }
+
+    /** 保存评论图片。 */
+    public static String saveCommentImage(Part part, HttpServletRequest req) throws IOException, BusinessException {
+        return saveImageTo(part, "comment/image");
+    }
+
+    /** 保存评论附件。 */
+    public static String saveCommentAttachment(Part part, HttpServletRequest req)
+            throws IOException, BusinessException {
+        return saveAttachment(part, "comment/file");
+    }
+
+    /** 保存私信图片。 */
+    public static String saveMessageImage(Part part, HttpServletRequest req) throws IOException, BusinessException {
+        return saveImageTo(part, "message/image");
+    }
+
+    /** 保存私信附件。 */
+    public static String saveMessageAttachment(Part part, HttpServletRequest req)
+            throws IOException, BusinessException {
+        return saveAttachment(part, "message/file");
+    }
+
+    /** 保存私信语音。 */
+    public static String saveMessageAudio(Part part, HttpServletRequest req) throws IOException, BusinessException {
+        if (part == null || part.getSize() == 0) {
+            return null;
+        }
+        if (part.getSize() > MAX_MUSIC) {
+            throw new BusinessException("语音消息不能超过 20MB");
+        }
+        String ext = extension(part.getSubmittedFileName());
+        if (!Arrays.asList(AUDIO_EXT).contains(ext)) {
+            throw new BusinessException("语音仅支持 webm、ogg、mp3、wav、m4a 格式");
+        }
+        return write(part, "message/audio", ext);
+    }
+
+    /** 保存房间聊天图片。 */
+    public static String saveChatImage(Part part, long roomId) throws IOException, BusinessException {
+        return saveImageTo(part, "room/chat/" + roomId + "/image");
+    }
+
+    /** 保存房间聊天附件。 */
+    public static String saveChatAttachment(Part part, long roomId) throws IOException, BusinessException {
+        return saveAttachment(part, "room/chat/" + roomId + "/file");
+    }
+
+    private static String saveImageTo(Part part, String folder) throws IOException, BusinessException {
+        if (part == null || part.getSize() == 0) {
+            return null;
+        }
+        if (part.getSize() > MAX_IMAGE) {
+            throw new BusinessException("图片不能超过 5MB");
+        }
+        String ext = extension(part.getSubmittedFileName());
+        if (!Arrays.asList(IMAGE_EXT).contains(ext)) {
+            throw new BusinessException("图片仅支持 jpg、png、gif、webp 格式");
+        }
+        return write(part, folder, ext);
+    }
+
+    private static String saveAttachment(Part part, String folder) throws IOException, BusinessException {
         if (part == null || part.getSize() == 0) {
             return null;
         }
@@ -146,7 +211,7 @@ public final class SpaceUploads {
         if (!Arrays.asList(LOCKER_EXT).contains(ext)) {
             throw new BusinessException("暂不支持该附件类型");
         }
-        return write(part, "post", ext);
+        return write(part, folder, ext);
     }
 
     /** 保存视频，空文件返回 null。 */

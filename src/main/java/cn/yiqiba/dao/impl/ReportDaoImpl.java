@@ -26,8 +26,14 @@ public class ReportDaoImpl extends BaseDao implements ReportDao {
     @Override
     public List<Map<String, Object>> listAll() {
         try {
-            return qr.query("SELECT rp.*, u.nickname AS reporter_name FROM report rp "
-                    + "JOIN `user` u ON rp.reporter_id=u.user_id ORDER BY rp.report_id DESC LIMIT 100",
+            return qr.query("SELECT rp.*, u.nickname AS reporter_name, "
+                    + "pc.content AS comment_content, pc.post_id AS comment_post_id, "
+                    + "p.title AS post_title "
+                    + "FROM report rp "
+                    + "JOIN `user` u ON rp.reporter_id=u.user_id "
+                    + "LEFT JOIN post_comment pc ON rp.target_type='COMMENT' AND rp.target_id=pc.comment_id "
+                    + "LEFT JOIN post p ON pc.post_id=p.post_id "
+                    + "ORDER BY rp.report_id DESC LIMIT 100",
                     mapList());
         } catch (Exception e) {
             throw new RuntimeException("查询举报列表失败", e);

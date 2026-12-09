@@ -20,7 +20,8 @@ public class PostService {
 
     public long publish(long userId, String title, String category, String tags, String content,
                         String mediaUrl, String mediaType,
-                        String attachmentUrl, String attachmentName) throws BusinessException {
+                        String attachmentUrl, String attachmentName,
+                        long roomId) throws BusinessException {
         String safeTitle = title == null ? "" : title.trim();
         if (safeTitle.length() < 2 || safeTitle.length() > 100) {
             throw new BusinessException("标题需为 2-100 字");
@@ -55,7 +56,7 @@ public class PostService {
         String html = HtmlSanitizer.clean(rawContent);
         Post post = new Post();
         post.setUserId(userId);
-        post.setRoomId(matchRoom(userId, safeTags));
+        post.setRoomId(resolveRoom(userId, roomId, safeTags));
         post.setTitle(safeTitle);
         post.setCategory(safeCategory.isEmpty() ? null : safeCategory);
         post.setTags(safeTags.isEmpty() ? null : safeTags);
@@ -100,13 +101,34 @@ public class PostService {
         return String.join(", ", list);
     }
 
-    /** 标签里若填写了本人某个房间的名称，则自动关联该房间。 */
-    private Long matchRoom(long userId, String safeTags) {
-        if (safeTags == null || safeTags.isEmpty()) {
+    /**
+     * 决定动态关联哪个房间：显式选择优先（仍要校验可访问），
+     * 否则按标签与房间同名自动匹配——先找自己参与的房间，再找公开房间。
+     */
+    private Long resolveRoom(long userId, long roomId, String safeTags) {
+        List<Map<String, Object>> mine = ServiceFactory.room().listMy(userId);
+        if (roomId > 0) {
+            for (Map<String, Object> room : mine) {
+                Object id = room.get("room_id");
+                if (id instanceof Number && ((Number) id).longValue() == roomId) {
+                    return roomId;
+                }
+            }
+        }
+        Long matched = matchRoom(safeTags, mine);
+        if (matched != null) {
+            return matched;
+        }
+        // 兜底：标签写的是别人的公开房间名，也认
+        return matchRoom(safeTags, ServiceFactory.room().listPublic(null, null, userId));
+    }
+
+    /** 标签里若填写了房间名称（允许带 # 前缀），则关联该房间。 */
+    private Long matchRoom(String safeTags, List<Map<String, Object>> rooms) {
+        if (safeTags == null || safeTags.isEmpty() || rooms == null || rooms.isEmpty()) {
             return null;
         }
-        List<Map<String, Object>> rooms = ServiceFactory.room().listMy(userId);
-        for (String raw : safeTags.split(",\\s*")) {
+        for (String raw : safeTags.split("[,，、;；]")) {
             String tag = normalizeKey(raw);
             if (tag.isEmpty()) {
                 continue;
@@ -122,8 +144,16 @@ public class PostService {
         return null;
     }
 
+    /** 归一化：去掉 # / ＃ 前缀、空白与大小写差异。 */
     private String normalizeKey(String value) {
-        return value == null ? "" : value.replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+        if (value == null) {
+            return "";
+        }
+        String text = value.replaceAll("\\s+", "");
+        while (text.startsWith("#") || text.startsWith("＃")) {
+            text = text.substring(1);
+        }
+        return text.toLowerCase(Locale.ROOT);
     }
 
     /** 动态详情，仅已审核或作者/管理员可见。 */
@@ -159,31 +189,102 @@ public class PostService {
         return post;
     }
 
-    public List<Map<String, Object>> comments(long postId) {
-        return postDao.listComments(postId);
+    public List<Map<String, Object>> comments(long postId, long viewerId) {
+        return postDao.listComments(postId, viewerId);
     }
 
-    /** 发表评论：仅已审核动态，1-300 字，敏感词分级处理。 */
-    public long addComment(long postId, long userId, String content) throws BusinessException {
+    /** 发表评论：仅已审核动态；文字 0-300 字，图片/附件至少有一个或文字非空。 */
+    public long addComment(long postId, long userId, String content,
+                           String mediaUrl, String attachmentUrl, String attachmentName) throws BusinessException {
         Post post = postDao.findById(postId);
         if (post == null || !"APPROVED".equals(post.getStatus())) {
             throw new BusinessException("动态不存在或尚未通过审核");
         }
         String text = content == null ? "" : content.trim();
-        if (text.isEmpty()) {
+        boolean hasImage = mediaUrl != null && !mediaUrl.trim().isEmpty();
+        boolean hasFile = attachmentUrl != null && !attachmentUrl.trim().isEmpty();
+        if (text.isEmpty() && !hasImage && !hasFile) {
             throw new BusinessException("评论内容不能为空");
         }
         if (text.length() > 300) {
             throw new BusinessException("评论不能超过 300 字");
         }
-        Dfa.Result scan = ServiceFactory.sensitive().check(text);
-        if (scan.isHigh()) {
-            throw new BusinessException("评论含高危敏感词，无法发布");
+        if (!text.isEmpty()) {
+            Dfa.Result scan = ServiceFactory.sensitive().check(text);
+            if (scan.isHigh()) {
+                throw new BusinessException("评论含高危敏感词，无法发布");
+            }
+            if (scan.isMedium()) {
+                text = scan.getMasked();
+            }
         }
-        if (scan.isMedium()) {
-            text = scan.getMasked();
+        return postDao.insertComment(postId, userId, text, mediaUrl,
+                hasImage ? "IMAGE" : null, attachmentUrl, attachmentName);
+    }
+
+    /** 评论置顶：仅动态作者或管理员可操作，同一动态同时只保留一条置顶。 */
+    public void pinComment(long postId, long commentId, long userId, boolean admin, boolean pinned)
+            throws BusinessException {
+        Post post = postDao.findById(postId);
+        if (post == null) {
+            throw new BusinessException("动态不存在");
         }
-        return postDao.insertComment(postId, userId, text);
+        if (!admin && (post.getUserId() == null || post.getUserId().longValue() != userId)) {
+            throw new BusinessException("只有动态作者可以置顶评论");
+        }
+        Map<String, Object> comment = postDao.findComment(commentId);
+        if (comment == null || ((Number) comment.get("post_id")).longValue() != postId) {
+            throw new BusinessException("评论不存在");
+        }
+        if (pinned) {
+            postDao.clearPinned(postId);
+        }
+        postDao.setPinned(commentId, postId, pinned);
+    }
+
+    /** 删除评论：评论作者、动态作者或管理员可删除。 */
+    public void deleteComment(long postId, long commentId, long userId, boolean admin) throws BusinessException {
+        Post post = postDao.findById(postId);
+        if (post == null) {
+            throw new BusinessException("动态不存在");
+        }
+        Map<String, Object> comment = postDao.findComment(commentId);
+        if (comment == null || ((Number) comment.get("post_id")).longValue() != postId) {
+            throw new BusinessException("评论不存在");
+        }
+        long authorId = ((Number) comment.get("user_id")).longValue();
+        boolean postAuthor = post.getUserId() != null && post.getUserId().longValue() == userId;
+        if (!admin && authorId != userId && !postAuthor) {
+            throw new BusinessException("没有权限删除这条评论");
+        }
+        postDao.deleteComment(commentId, postId);
+    }
+
+    /** 点赞/取消点赞，返回最新点赞数与当前状态。 */
+    public Map<String, Object> toggleCommentLike(long postId, long commentId, long userId)
+            throws BusinessException {
+        Post post = postDao.findById(postId);
+        if (post == null || !"APPROVED".equals(post.getStatus())) {
+            throw new BusinessException("动态不存在或尚未通过审核");
+        }
+        Map<String, Object> comment = postDao.findComment(commentId);
+        if (comment == null || ((Number) comment.get("post_id")).longValue() != postId) {
+            throw new BusinessException("评论不存在");
+        }
+        boolean liked = postDao.hasLiked(commentId, userId);
+        if (liked) {
+            postDao.removeLike(commentId, userId);
+        } else {
+            postDao.addLike(commentId, userId);
+        }
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("liked", !liked);
+        data.put("count", postDao.countLikes(commentId));
+        return data;
+    }
+
+    public Map<String, Object> comment(long commentId) {
+        return postDao.findComment(commentId);
     }
 
     public List<Map<String, Object>> listApproved() {

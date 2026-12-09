@@ -395,19 +395,36 @@ public class RoomService {
     }
 
     public long chat(long roomId, long userId, String content) throws BusinessException {
+        return chatRich(roomId, userId, content, null, null, null, null);
+    }
+
+    /** 房间聊天：文字、图片、文件、语音可单独或组合发送。 */
+    public long chatRich(long roomId, long userId, String content,
+                         String imageUrl, String attachmentUrl, String attachmentName, String audioUrl)
+            throws BusinessException {
         requireRoom(roomId);
         String text = content == null ? "" : content.trim();
-        if (text.isEmpty() || text.length() > 500) {
-            throw new BusinessException("消息需为 1-500 字");
+        boolean hasImage = imageUrl != null && !imageUrl.trim().isEmpty();
+        boolean hasFile = attachmentUrl != null && !attachmentUrl.trim().isEmpty();
+        boolean hasAudio = audioUrl != null && !audioUrl.trim().isEmpty();
+        if (text.isEmpty() && !hasImage && !hasFile && !hasAudio) {
+            throw new BusinessException("消息内容不能为空");
         }
-        Dfa.Result scan = ServiceFactory.sensitive().check(text);
-        if (scan.isHigh()) {
-            throw new BusinessException("消息含高危敏感词，无法发送");
+        if (text.length() > 500) {
+            throw new BusinessException("消息不能超过 500 字");
         }
-        if (scan.isMedium()) {
-            text = scan.getMasked();
+        if (!text.isEmpty()) {
+            Dfa.Result scan = ServiceFactory.sensitive().check(text);
+            if (scan.isHigh()) {
+                throw new BusinessException("消息含高危敏感词，无法发送");
+            }
+            if (scan.isMedium()) {
+                text = scan.getMasked();
+            }
         }
-        return roomDao.addChat(roomId, userId, "TEXT", text, null);
+        String type = hasAudio ? "AUDIO" : (hasImage ? "IMAGE" : (hasFile ? "FILE" : "TEXT"));
+        return roomDao.addChat(roomId, userId, type, text, audioUrl,
+                imageUrl, hasImage ? "IMAGE" : null, attachmentUrl, attachmentName);
     }
 
     /** 敏感词过滤后的安全文本，供聊天 WS 广播复用（与 chat 内同一套规则）。 */
@@ -425,11 +442,16 @@ public class RoomService {
         if (audioUrl == null || audioUrl.trim().isEmpty()) {
             throw new BusinessException("语音消息为空");
         }
-        return roomDao.addChat(roomId, userId, "AUDIO", null, audioUrl.trim());
+        return roomDao.addChat(roomId, userId, "AUDIO", null, audioUrl.trim(),
+                null, null, null, null);
     }
 
     public List<Map<String, Object>> chatList(long roomId, long afterId) {
         return roomDao.listChat(roomId, afterId);
+    }
+
+    public Map<String, Object> chatMessage(long chatId) {
+        return roomDao.findChat(chatId);
     }
 
     // ---- 听歌房：歌单队列与投票 ----
@@ -505,6 +527,23 @@ public class RoomService {
             return;
         }
         roomDao.ban(roomId, BeanValidator.length(reason, "封禁理由", 200));
+    }
+
+    /** 后台房间状态管理：通过、封禁、归档、恢复。 */
+    public void adminSetStatus(long roomId, String status, String reason) throws BusinessException {
+        Room room = requireRoom(roomId);
+        if (!"APPROVED".equals(status) && !"BANNED".equals(status) && !"ARCHIVED".equals(status) && !"REJECTED".equals(status)) {
+            throw new BusinessException("房间状态不合法");
+        }
+        if ("BANNED".equals(status)) {
+            ban(roomId, BeanValidator.length(reason, "封禁理由", 200));
+        } else {
+            roomDao.updateStatus(roomId, status);
+            if (reason != null && !reason.trim().isEmpty()) {
+                roomDao.ban(roomId, reason);
+                roomDao.updateStatus(roomId, status);
+            }
+        }
     }
 
     /** 控场者换片/换歌：同步内容变了就重置到 0 秒并暂停，避免观众对着旧时间轴空跑。 */

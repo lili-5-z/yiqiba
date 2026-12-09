@@ -6,7 +6,7 @@
 <c:set var="activeNav" value="rooms"/>
 <c:set var="isOwner" value="${not empty sessionScope.loginUser && room.owner_id == sessionScope.loginUser.userId}"/>
 <c:set var="isJoined" value="${isOwner || (not empty sessionScope.loginUser && room.joined == 1)}"/>
-<c:set var="isAdmin" value="${not empty sessionScope.loginUser && (sessionScope.loginUser.role == 'ADMIN' || sessionScope.loginUser.role == 'AUDITOR')}"/>
+<c:set var="isAdmin" value="${not empty sessionScope.loginUser && sessionScope.loginUser.role == 'ADMIN'}"/>
 <%@ include file="common/header.jspf" %>
 
 <div class="page" data-room-id="${room.room_id}">
@@ -79,7 +79,7 @@
                             <div><b class="num">${empty focusToday ? 0 : focusToday.rounds}</b><small>轮</small></div>
                             <div><b class="num">${empty focusToday ? 0 : focusToday.minutes}</b><small>分钟</small></div>
                         </div>
-                        <p class="hint mt-10">完成一轮番茄钟会自动记录时长（提前结束也会记入）。</p>
+                        <p class="hint mt-10">每完成一轮就累加到分钟数（提前结束按实际时长记），每天 00:00 清零。</p>
                     </div>
                 </aside>
 
@@ -116,14 +116,27 @@
                         </div>
 
                         <div class="focus-panel" data-focus-panel="chat">
-                            <div class="room-chat" id="roomChat" data-room="${room.room_id}">
-                                <div class="room-chat-list" id="roomChatList"></div>
-                                <form class="room-chat-form" id="roomChatForm">
-                                    <textarea class="input" id="roomChatInput" maxlength="500" rows="2"
-                                              placeholder="和房间里的人说点什么…"></textarea>
-                                    <div class="flex gap-6">
+                            <div class="room-chat" data-room-chat data-room="${room.room_id}">
+                                <div class="room-chat-list" data-room-chat-list></div>
+                                <form class="room-chat-form composer" data-room-chat-form
+                                      enctype="multipart/form-data" data-composer>
+                                    <textarea class="input" maxlength="500" rows="2" data-room-chat-input
+                                              data-composer-input placeholder="和房间里的人说点什么…可发图片、文件或语音"></textarea>
+                                    <div class="composer-preview" data-composer-preview hidden></div>
+                                    <div class="composer-bar">
+                                        <div class="composer-tools">
+                                            <button class="composer-tool" type="button" data-composer-emoji>😊 表情</button>
+                                            <label class="composer-tool">🖼 图片
+                                                <input type="file" name="image"
+                                                       accept="image/jpeg,image/png,image/gif,image/webp"
+                                                       data-composer-image hidden>
+                                            </label>
+                                            <label class="composer-tool">📎 文件
+                                                <input type="file" name="attachment" data-composer-file hidden>
+                                            </label>
+                                            <button class="composer-tool" type="button" data-composer-voice>🎙️ 语音</button>
+                                        </div>
                                         <button class="btn btn-primary btn-sm" type="submit">发送</button>
-                                        <button class="btn btn-ghost btn-sm" type="button" id="voiceRecordBtn">🎙️ 录语音</button>
                                     </div>
                                 </form>
                             </div>
@@ -141,14 +154,29 @@
                         <div class="side-panel active" data-side-panel="pomo">
                             <div class="pomo-ring">
                                 <div class="pomo-time num" id="pomoClock">25:00</div>
-                                <small class="muted">番茄钟 · 专注 25 分钟</small>
+                                <small class="muted">番茄钟 · 本轮 <span id="pomoPlanText">25</span> 分钟</small>
+                            </div>
+                            <div class="pomo-plan">
+                                <label for="pomoMinutes">本轮时长</label>
+                                <div class="pomo-plan-row">
+                                    <input class="input pomo-plan-input" id="pomoMinutes" type="number"
+                                           min="1" max="180" step="1" value="25" inputmode="numeric"
+                                           aria-label="本轮专注分钟数">
+                                    <span class="pomo-plan-unit">分钟</span>
+                                </div>
+                                <div class="pomo-presets">
+                                    <button type="button" class="pomo-preset" data-pomo-preset="15">15</button>
+                                    <button type="button" class="pomo-preset" data-pomo-preset="25">25</button>
+                                    <button type="button" class="pomo-preset" data-pomo-preset="45">45</button>
+                                    <button type="button" class="pomo-preset" data-pomo-preset="60">60</button>
+                                </div>
                             </div>
                             <div class="pomo-actions">
                                 <button class="btn btn-primary btn-sm" type="button" id="pomoStartBtn">开始专注</button>
                                 <button class="btn btn-ghost btn-sm" type="button" id="pomoPauseBtn" disabled>暂停</button>
                                 <button class="btn btn-danger btn-sm" type="button" id="pomoEndBtn" disabled>结束</button>
                             </div>
-                            <p class="hint text-center">${not empty activeFocus && activeFocus.roomId != room.room_id ? '你正在另一间房专注，先结束那边的专注吧。' : '专注结束后会自动计入今日时长。'}</p>
+                            <p class="hint text-center">${not empty activeFocus && activeFocus.roomId != room.room_id ? '你正在另一间房专注，先结束那边的专注吧。' : '每轮时长可自定义（1-180 分钟），结束后自动累加到今日专注。'}</p>
                         </div>
 
                         <div class="side-panel" data-side-panel="locker">
@@ -213,7 +241,7 @@
                             1. 保持安静，不发布与学习无关的内容；<br>
                             2. 尊重他人节奏，不催促不嘲讽；<br>
                             3. 白板共写，请勿涂改他人重要内容；<br>
-                            4. 遇到问题可举报，由审核员处理。
+                            4. 遇到问题可举报，由管理员处理。
                         </p>
                     </div>
 
@@ -286,14 +314,27 @@
                             <h3>🎙️ 语音交流</h3>
                             <span class="hint">点击「录语音」发送一段语音消息，房间里的人都能听到</span>
                         </div>
-                        <div class="room-chat" id="roomChat" data-room="${room.room_id}">
-                            <div class="room-chat-list" id="roomChatList"></div>
-                            <form class="room-chat-form" id="roomChatForm">
-                                <textarea class="input" id="roomChatInput" maxlength="500" rows="2"
-                                          placeholder="先打个招呼，或直接录一段语音…"></textarea>
-                                <div class="flex gap-6">
+                        <div class="room-chat" data-room-chat data-room="${room.room_id}">
+                            <div class="room-chat-list" data-room-chat-list></div>
+                            <form class="room-chat-form composer" data-room-chat-form
+                                  enctype="multipart/form-data" data-composer>
+                                <textarea class="input" maxlength="500" rows="2" data-room-chat-input
+                                          data-composer-input placeholder="先打个招呼，或发图片、文件、语音…"></textarea>
+                                <div class="composer-preview" data-composer-preview hidden></div>
+                                <div class="composer-bar">
+                                    <div class="composer-tools">
+                                        <button class="composer-tool" type="button" data-composer-emoji>😊 表情</button>
+                                        <label class="composer-tool">🖼 图片
+                                            <input type="file" name="image"
+                                                   accept="image/jpeg,image/png,image/gif,image/webp"
+                                                   data-composer-image hidden>
+                                        </label>
+                                        <label class="composer-tool">📎 文件
+                                            <input type="file" name="attachment" data-composer-file hidden>
+                                        </label>
+                                        <button class="composer-tool" type="button" data-composer-voice>🎙️ 语音</button>
+                                    </div>
                                     <button class="btn btn-primary btn-sm" type="submit">发送</button>
-                                    <button class="btn btn-ghost btn-sm" type="button" id="voiceRecordBtn">🎙️ 录语音</button>
                                 </div>
                             </form>
                         </div>
@@ -362,7 +403,7 @@
                             1. 语音交流请保持礼貌，不打断他人；<br>
                             2. 不发布与房间主题无关的内容；<br>
                             3. 尊重他人隐私，不录音不外传；<br>
-                            4. 遇到问题可举报，由审核员处理。
+                            4. 遇到问题可举报，由管理员处理。
                         </p>
                     </div>
                 </aside>
@@ -430,7 +471,7 @@
                             </div>
                             <div>
                                 <div class="tt-sub">房间公约</div>
-                                <p class="small muted">1. 默认自由阅读，各读各的；<br>2. 房主开启同步阅读后请尽量跟上带读节奏；<br>3. 遇到问题可举报，由审核员处理。</p>
+                                <p class="small muted">1. 默认自由阅读，各读各的；<br>2. 房主开启同步阅读后请尽量跟上带读节奏；<br>3. 遇到问题可举报，由管理员处理。</p>
                             </div>
                         </div>
                     </div>
@@ -617,7 +658,7 @@
                             </div>
                             <div>
                                 <div class="tt-sub">房间公约</div>
-                                <p class="small muted">1. 不发布与房间主题无关的内容；<br>2. 尊重他人节奏，不催促不嘲讽；<br>3. 遇到问题可举报，由审核员处理。</p>
+                                <p class="small muted">1. 不发布与房间主题无关的内容；<br>2. 尊重他人节奏，不催促不嘲讽；<br>3. 遇到问题可举报，由管理员处理。</p>
                             </div>
                         </div>
                     </div>
@@ -779,56 +820,102 @@
 
         // ---------- 专注房：番茄钟 ----------
         if (roomType === 'FOCUS') {
-            var POMO = 25 * 60;
+            var MIN_PLAN = 1;
+            var MAX_PLAN = 180;
+            var DEFAULT_PLAN = 25;
             var startEpoch = ${not empty activeFocus && activeFocus.roomId == room.room_id ? activeFocus.startTime.time : 0};
-            var remain = POMO;
+            var serverPlan = ${not empty activeFocus && activeFocus.roomId == room.room_id && not empty activeFocus.planMinutes ? activeFocus.planMinutes : 0};
+            var remain = 0;
             var running = false;
             var timer = null;
+            var planMinutes = DEFAULT_PLAN;
             var clock = document.getElementById('pomoClock');
             var startBtn = document.getElementById('pomoStartBtn');
             var pauseBtn = document.getElementById('pomoPauseBtn');
             var endBtn = document.getElementById('pomoEndBtn');
+            var minutesInput = document.getElementById('pomoMinutes');
+            var planText = document.getElementById('pomoPlanText');
 
-            function renderPomo() {
-                if (clock) {
-                    var s = Math.max(0, Math.round(remain));
-                    clock.textContent = (s / 60 < 10 ? '0' : '') + Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+            function clampPlan(value) {
+                var n = parseInt(value, 10);
+                if (isNaN(n)) { return DEFAULT_PLAN; }
+                return Math.min(MAX_PLAN, Math.max(MIN_PLAN, n));
+            }
+            function storedPlan() {
+                try {
+                    var v = parseInt(localStorage.getItem('yqb.pomo.minutes'), 10);
+                    return isNaN(v) ? 0 : v;
+                } catch (e) {
+                    return 0;
                 }
+            }
+            function savePlan(value) {
+                try { localStorage.setItem('yqb.pomo.minutes', String(value)); } catch (e) { /* 隐私模式下忽略 */ }
+            }
+            function renderPomo() {
+                if (!clock) { return; }
+                var s = Math.max(0, Math.round(remain));
+                clock.textContent = (s / 60 < 10 ? '0' : '') + Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60);
+            }
+            function syncPlanText() {
+                if (planText) { planText.textContent = planMinutes; }
+            }
+            function setPlan(value) {
+                planMinutes = clampPlan(value);
+                if (minutesInput) { minutesInput.value = planMinutes; }
+                syncPlanText();
+                if (startEpoch === 0) {
+                    remain = planMinutes * 60;
+                    renderPomo();
+                }
+            }
+            function stopTimer() {
+                if (timer) { clearInterval(timer); timer = null; }
             }
             function setRunning(value) {
                 running = value;
+                var locked = value || startEpoch > 0;
                 if (startBtn) { startBtn.disabled = value; }
                 if (pauseBtn) { pauseBtn.disabled = !value; }
                 if (endBtn) { endBtn.disabled = !value && startEpoch === 0; }
+                if (minutesInput) { minutesInput.disabled = locked; }
+                document.querySelectorAll('[data-pomo-preset]').forEach(function (btn) { btn.disabled = locked; });
                 if (value && !timer) {
                     timer = setInterval(function () {
                         remain -= 1;
                         if (remain <= 0) {
                             remain = 0;
                             renderPomo();
-                            clearInterval(timer);
-                            timer = null;
-                            YQB.post('/focus/end', {}).then(function (res) {
-                                YQB.toast(res.code === 0 ? '完成一轮番茄钟，已记录专注时长' : res.msg, res.code === 0 ? 'ok' : 'err');
-                                setTimeout(function () { location.reload(); }, 900);
-                            });
+                            stopTimer();
+                            finishRound();
                             return;
                         }
                         renderPomo();
                     }, 1000);
                 }
             }
-            function stopTimer() {
-                if (timer) { clearInterval(timer); timer = null; }
+            function finishRound() {
+                YQB.post('/focus/end', {}).then(function (res) {
+                    YQB.toast(res.code === 0 ? (res.msg || '完成一轮番茄钟，已记录专注时长') : res.msg,
+                            res.code === 0 ? 'ok' : 'err');
+                    setTimeout(function () { location.reload(); }, 900);
+                });
             }
 
             if (startEpoch > 0) {
-                remain = POMO - Math.floor((Date.now() - startEpoch) / 1000);
-                if (remain <= 0) { remain = 0; }
-                renderPomo();
-                if (remain > 0) { setRunning(true); }
+                // 有进行中的专注：时长以服务端记录为准，刷新后继续倒计时
+                setPlan(serverPlan || DEFAULT_PLAN);
+                remain = planMinutes * 60 - Math.floor((Date.now() - startEpoch) / 1000);
+                if (remain <= 0) {
+                    remain = 0;
+                    renderPomo();
+                    finishRound();
+                } else {
+                    renderPomo();
+                    setRunning(true);
+                }
             } else {
-                renderPomo();
+                setPlan(storedPlan() || DEFAULT_PLAN);
                 setRunning(false);
             }
 
@@ -836,19 +923,49 @@
                 if (startBtn) { startBtn.disabled = true; }
                 if (pauseBtn) { pauseBtn.disabled = true; }
                 if (endBtn) { endBtn.disabled = true; }
+                if (minutesInput) { minutesInput.disabled = true; }
+                document.querySelectorAll('[data-pomo-preset]').forEach(function (btn) { btn.disabled = true; });
             }
+
+            if (minutesInput) {
+                minutesInput.addEventListener('change', function () {
+                    if (running || startEpoch > 0) { return; }
+                    setPlan(minutesInput.value);
+                    savePlan(planMinutes);
+                });
+            }
+            document.querySelectorAll('[data-pomo-preset]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (running || startEpoch > 0) { return; }
+                    setPlan(btn.getAttribute('data-pomo-preset'));
+                    savePlan(planMinutes);
+                });
+            });
 
             bind('pomoStartBtn', function () {
                 if (startEpoch === 0) {
-                    YQB.post('/focus/start', { roomId: ctxRoomId }).then(function (res) {
+                    planMinutes = clampPlan(minutesInput ? minutesInput.value : planMinutes);
+                    savePlan(planMinutes);
+                    YQB.post('/focus/start', { roomId: ctxRoomId, minutes: planMinutes }).then(function (res) {
                         if (res.code !== 0) { YQB.toast(res.msg, 'err'); return; }
                         startEpoch = Date.now();
-                        remain = POMO;
+                        if (minutesInput) { minutesInput.value = planMinutes; }
+                        syncPlanText();
+                        remain = planMinutes * 60;
                         renderPomo();
                         setRunning(true);
-                        YQB.toast('开始专注，25 分钟后自动结束', 'ok');
+                        YQB.toast('开始专注，' + planMinutes + ' 分钟后自动结束', 'ok');
                     });
                 } else {
+                    // 暂停后继续：按服务端开始时间重新对齐，避免暂停期间时钟漂移
+                    remain = planMinutes * 60 - Math.floor((Date.now() - startEpoch) / 1000);
+                    if (remain <= 0) {
+                        remain = 0;
+                        renderPomo();
+                        finishRound();
+                        return;
+                    }
+                    renderPomo();
                     setRunning(true);
                 }
             });
@@ -859,12 +976,19 @@
                 if (endBtn) { endBtn.disabled = false; }
             });
             bind('pomoEndBtn', function () {
-                if (!YQB.confirmAction('提前结束这一轮专注吗？')) { return; }
+                if (!YQB.confirmAction('提前结束这一轮专注吗？已进行的时间会记入今日专注。')) { return; }
                 YQB.post('/focus/end', {}).then(function (res) {
                     YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
                     if (res.code === 0) { setTimeout(function () { location.reload(); }, 700); }
                 });
             });
+
+            // 跨过 00:00 自动刷新，「今日专注」按自然日清零
+            (function scheduleMidnightRefresh() {
+                var now = new Date();
+                var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+                setTimeout(function () { location.reload(); }, next.getTime() - now.getTime());
+            })();
 
             // 专注房页签
             document.querySelectorAll('[data-focus-tab]').forEach(function (btn) {
@@ -899,9 +1023,9 @@
         }
 
         // ---------- 房间聊天（专注房与语音房） ----------
-        var chatBox = document.getElementById('roomChat');
-        if (chatBox && isLogin) {
-            initRoomChat(chatBox);
+        var chatBoxes = document.querySelectorAll('[data-room-chat]');
+        if (chatBoxes.length && isLogin) {
+            Array.prototype.forEach.call(chatBoxes, function (box) { initRoomChat(box); });
         }
 
         // 影院顶栏：换片 / 麦克风状态（语音本身请用户自开微信群/QQ）
@@ -2190,14 +2314,12 @@
 
         // ---------- 房间聊天与语音消息 ----------
         function initRoomChat(box) {
-            var list = document.getElementById('roomChatList');
-            var form = document.getElementById('roomChatForm');
-            var input = document.getElementById('roomChatInput');
-            var recordBtn = document.getElementById('voiceRecordBtn');
+            var list = box.querySelector('[data-room-chat-list]');
+            var form = box.querySelector('[data-room-chat-form]');
+            var input = box.querySelector('[data-room-chat-input]');
+            var roomId = box.getAttribute('data-room');
             var lastId = 0;
             var me = '${not empty sessionScope.loginUser ? sessionScope.loginUser.userId : 0}';
-            var recorder = null;
-            var chunks = [];
 
             function timeText(value) {
                 var d = typeof value === 'number' ? new Date(value) : new Date(String(value).replace(' ', 'T'));
@@ -2218,24 +2340,54 @@
                 head.appendChild(name);
                 head.appendChild(time);
                 rowEl.appendChild(head);
-                if (row.type === 'AUDIO' && row.audio_url) {
+
+                if (row.content) {
+                    var bubble = document.createElement('div');
+                    bubble.className = 'room-chat-bubble';
+                    bubble.textContent = row.content;
+                    rowEl.appendChild(bubble);
+                }
+                if (row.media_url) {
+                    var imageLink = document.createElement('a');
+                    imageLink.href = YQB.ctx + row.media_url;
+                    imageLink.target = '_blank';
+                    imageLink.rel = 'noopener';
+                    var image = document.createElement('img');
+                    image.className = 'room-chat-image';
+                    image.src = YQB.ctx + row.media_url;
+                    image.alt = '图片消息';
+                    image.loading = 'lazy';
+                    imageLink.appendChild(image);
+                    rowEl.appendChild(imageLink);
+                }
+                if (row.attachment_url) {
+                    var fileLink = document.createElement('a');
+                    fileLink.className = 'room-chat-file';
+                    fileLink.href = YQB.ctx + '/room/chat/download?id=' + row.chat_id;
+                    var fileIco = document.createElement('span');
+                    fileIco.textContent = '📎';
+                    var fileName = document.createElement('span');
+                    fileName.textContent = row.attachment_name || '附件';
+                    var fileOp = document.createElement('small');
+                    fileOp.textContent = '下载';
+                    fileLink.appendChild(fileIco);
+                    fileLink.appendChild(fileName);
+                    fileLink.appendChild(fileOp);
+                    rowEl.appendChild(fileLink);
+                }
+                if (row.audio_url) {
                     var audio = document.createElement('audio');
                     audio.controls = true;
                     audio.preload = 'metadata';
                     audio.src = YQB.ctx + row.audio_url;
                     rowEl.appendChild(audio);
-                } else {
-                    var bubble = document.createElement('div');
-                    bubble.className = 'room-chat-bubble';
-                    bubble.textContent = row.content || '';
-                    rowEl.appendChild(bubble);
                 }
                 list.appendChild(rowEl);
                 list.scrollTop = list.scrollHeight;
             }
 
             function loadChat() {
-                fetch(YQB.ctx + '/room/chat/list?roomId=' + ctxRoomId + '&after=' + lastId, {
+                fetch(YQB.ctx + '/room/chat/list?roomId=' + roomId + '&after=' + lastId, {
                     headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
                 }).then(function (r) { return r.json(); }).then(function (res) {
                     if (res.code !== 0 || !res.data) { return; }
@@ -2250,60 +2402,31 @@
             if (form) {
                 form.addEventListener('submit', function (evt) {
                     evt.preventDefault();
-                    var text = (input.value || '').trim();
-                    if (!text) { return; }
-                    YQB.post('/room/chat/send', { roomId: ctxRoomId, content: text }).then(function (res) {
-                        if (res.code !== 0) { YQB.toast(res.msg, 'err'); return; }
-                        input.value = '';
-                        loadChat();
-                    });
-                });
-            }
-
-            if (recordBtn) {
-                if (!navigator.mediaDevices || !window.MediaRecorder) {
-                    recordBtn.disabled = true;
-                    recordBtn.textContent = '🎙️ 当前浏览器不支持录音';
-                } else {
-                    recordBtn.addEventListener('click', function () {
-                        if (recorder && recorder.state === 'recording') {
-                            recorder.stop();
+                    if (!window.YQBComposer.hasContent(form)) {
+                        YQB.toast('写点内容，或添加图片/文件/语音', 'err');
+                        return;
+                    }
+                    var btn = form.querySelector('button[type="submit"]');
+                    if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
+                    var fd = window.YQBComposer.build(form);
+                    fd.append('roomId', roomId);
+                    fetch(YQB.ctx + '/room/chat/send', {
+                        method: 'POST',
+                        body: fd,
+                        headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+                    }).then(function (r) { return r.json(); }).then(function (res) {
+                        if (btn) { btn.disabled = false; btn.textContent = '发送'; }
+                        if (res.code !== 0) {
+                            YQB.toast(res.msg, 'err');
                             return;
                         }
-                        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
-                            chunks = [];
-                            recorder = new MediaRecorder(stream);
-                            recorder.ondataavailable = function (e) {
-                                if (e.data && e.data.size > 0) { chunks.push(e.data); }
-                            };
-                            recorder.onstop = function () {
-                                stream.getTracks().forEach(function (t) { t.stop(); });
-                                recordBtn.textContent = '🎙️ 录语音';
-                                var blob = new Blob(chunks, { type: 'audio/webm' });
-                                if (blob.size < 800) { YQB.toast('录音太短了', 'err'); return; }
-                                var fd = new FormData();
-                                fd.append('audio', blob, 'voice.webm');
-                                fetch(YQB.ctx + '/room/chat/audio?roomId=' + ctxRoomId, {
-                                    method: 'POST',
-                                    body: fd,
-                                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-                                }).then(function (r) { return r.json(); }).then(function (res) {
-                                    if (res.code === 0) {
-                                        YQB.toast('语音已发送', 'ok');
-                                        loadChat();
-                                    } else {
-                                        YQB.toast(res.msg, 'err');
-                                    }
-                                }).catch(function () { YQB.toast('语音发送失败', 'err'); });
-                            };
-                            recorder.start();
-                            recordBtn.textContent = '⏹ 停止并发送';
-                            YQB.toast('正在录音，再次点击结束', 'ok');
-                        }).catch(function () {
-                            YQB.toast('无法使用麦克风，请检查浏览器权限', 'err');
-                        });
+                        window.YQBComposer.reset(form);
+                        loadChat();
+                    }).catch(function () {
+                        if (btn) { btn.disabled = false; btn.textContent = '发送'; }
+                        YQB.toast('消息发送失败，请检查网络', 'err');
                     });
-                }
+                });
             }
 
             loadChat();

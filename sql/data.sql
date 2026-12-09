@@ -4,18 +4,13 @@
 -- ============================================================
 USE yiqiba;
 
-INSERT IGNORE INTO `user` (user_id, username, password, student_no, nickname, role, verify_status, create_time) VALUES
-(1, 'admin',    '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', NULL,       '平台管理员', 'ADMIN',   'APPROVED', DATE_SUB(NOW(), INTERVAL 60 DAY)),
-(2, 'auditor',  '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', NULL,       '审核员小柯', 'AUDITOR', 'APPROVED', DATE_SUB(NOW(), INTERVAL 60 DAY)),
-(3, 'xiaochen', '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', '20240001', '小陈同学',   'USER',    'APPROVED', DATE_SUB(NOW(), INTERVAL 40 DAY)),
-(4, 'xiaoyu',   '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', '20240002', '小雨',       'USER',    'APPROVED', DATE_SUB(NOW(), INTERVAL 35 DAY)),
-(5, 'xiaolin',  '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', '20240003', '林一',       'USER',    'APPROVED', DATE_SUB(NOW(), INTERVAL 30 DAY)),
-(6, 'newbie',   '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', '20240004', '新同学',     'USER',    'PENDING',  DATE_SUB(NOW(), INTERVAL 2 DAY));
-
-INSERT IGNORE INTO verify_record (user_id, real_name, student_no, status, reject_reason, create_time, audit_time) VALUES
-(3, '陈知远', '20240001', 'APPROVED', NULL, DATE_SUB(NOW(), INTERVAL 39 DAY), DATE_SUB(NOW(), INTERVAL 38 DAY)),
-(4, '余小雨', '20240002', 'APPROVED', NULL, DATE_SUB(NOW(), INTERVAL 34 DAY), DATE_SUB(NOW(), INTERVAL 33 DAY)),
-(5, '林一',   '20240003', 'APPROVED', NULL, DATE_SUB(NOW(), INTERVAL 29 DAY), DATE_SUB(NOW(), INTERVAL 28 DAY));
+INSERT IGNORE INTO `user` (user_id, username, password, email, nickname, role, status, create_time) VALUES
+(1, 'admin',    '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'admin@yiqiba.local',    '平台管理员', 'ADMIN', 'ENABLED', DATE_SUB(NOW(), INTERVAL 60 DAY)),
+(3, 'xiaochen', '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'xiaochen@yiqiba.local', '小陈同学',   'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 40 DAY)),
+(4, 'xiaoyu',   '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'xiaoyu@yiqiba.local',   '小雨',       'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 35 DAY)),
+(5, 'xiaolin',  '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'xiaolin@yiqiba.local',  '林一',       'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 30 DAY)),
+(6, 'newbie',   '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'newbie@yiqiba.local',   '新同学',     'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 2 DAY)),
+(7, '__deleted_user__', '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', NULL, '已注销用户', 'USER', 'DISABLED', NOW());
 
 INSERT IGNORE INTO room (room_id, owner_id, room_type, title, description, content_ref, content_title, max_members, status, progress_sec, playing, start_time, end_time, create_time) VALUES
 (1, 3, 'FOCUS', '考研英语 · 安静禁聊自习室', '全程禁聊，25 分钟一轮番茄钟，一起把今天的阅读做完。', NULL, NULL, 30, 'IN_PROGRESS', 0, 0, DATE_SUB(NOW(), INTERVAL 1 DAY), DATE_ADD(NOW(), INTERVAL 30 DAY), DATE_SUB(NOW(), INTERVAL 2 DAY)),

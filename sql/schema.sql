@@ -12,17 +12,19 @@ CREATE TABLE IF NOT EXISTS `user` (
   user_id       BIGINT       NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   username      VARCHAR(50)  NOT NULL COMMENT '登录账号',
   password      VARCHAR(100) NOT NULL COMMENT 'BCrypt哈希密码',
-  student_no    VARCHAR(20)  DEFAULT NULL COMMENT '学号（认证用）',
+  email         VARCHAR(120) DEFAULT NULL COMMENT '邮箱（可选，唯一）',
   nickname      VARCHAR(50)  NOT NULL COMMENT '昵称',
   avatar        VARCHAR(200) DEFAULT NULL COMMENT '头像地址',
-  role          VARCHAR(20)  NOT NULL DEFAULT 'USER' COMMENT 'USER/AUDITOR/ADMIN',
-  verify_status VARCHAR(20)  NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/APPROVED/REJECTED',
+  role          VARCHAR(20)  NOT NULL DEFAULT 'USER' COMMENT 'USER/ADMIN',
+  status        VARCHAR(20)  NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
+  last_login    DATETIME     DEFAULT NULL COMMENT '最后登录时间',
   create_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id),
-  UNIQUE KEY uk_username (username)
+  UNIQUE KEY uk_username (username),
+  UNIQUE KEY uk_user_email (email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户表';
 
--- 表2 实名认证审核记录表
+-- 表2 历史实名认证审核记录表（新业务不再使用，仅为兼容历史数据保留）
 CREATE TABLE IF NOT EXISTS verify_record (
   verify_id     BIGINT       NOT NULL AUTO_INCREMENT COMMENT '记录ID',
   user_id       BIGINT       NOT NULL COMMENT '申请用户',
@@ -149,7 +151,8 @@ CREATE TABLE IF NOT EXISTS focus_record (
   room_id    BIGINT   NOT NULL,
   start_time DATETIME NOT NULL COMMENT '专注开始',
   end_time   DATETIME DEFAULT NULL COMMENT '专注结束',
-  duration   INT      DEFAULT NULL COMMENT '时长（分钟）',
+  plan_minutes INT    NOT NULL DEFAULT 25 COMMENT '本轮计划时长（分钟）',
+  duration   INT      DEFAULT NULL COMMENT '实际时长（分钟）',
   PRIMARY KEY (focus_id),
   UNIQUE KEY uk_room_user_start (user_id, room_id, start_time),
   KEY idx_focus_user (user_id),
@@ -364,20 +367,42 @@ CREATE TABLE IF NOT EXISTS post_comment (
   comment_id  BIGINT       NOT NULL AUTO_INCREMENT COMMENT '评论ID',
   post_id     BIGINT       NOT NULL COMMENT '动态',
   user_id     BIGINT       NOT NULL COMMENT '评论人',
-  content     VARCHAR(500) NOT NULL COMMENT '评论内容',
+  content     VARCHAR(500) DEFAULT NULL COMMENT '评论内容',
+  pinned      TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1置顶 0普通',
+  media_url   VARCHAR(300) DEFAULT NULL COMMENT '评论图片',
+  media_type  VARCHAR(10)  DEFAULT NULL COMMENT 'IMAGE',
+  attachment_url  VARCHAR(300) DEFAULT NULL COMMENT '评论附件',
+  attachment_name VARCHAR(200) DEFAULT NULL COMMENT '附件原始文件名',
   create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (comment_id),
   KEY idx_comment_post (post_id),
+  KEY idx_comment_pinned (post_id, pinned, comment_id),
   CONSTRAINT fk_comment_post FOREIGN KEY (post_id) REFERENCES post (post_id),
   CONSTRAINT fk_comment_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='动态评论';
+
+-- 表20c 评论点赞
+CREATE TABLE IF NOT EXISTS post_comment_like (
+  comment_id BIGINT NOT NULL COMMENT '评论ID',
+  user_id    BIGINT NOT NULL COMMENT '点赞用户',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (comment_id, user_id),
+  KEY idx_comment_like_user (user_id),
+  CONSTRAINT fk_comment_like_comment FOREIGN KEY (comment_id) REFERENCES post_comment (comment_id) ON DELETE CASCADE,
+  CONSTRAINT fk_comment_like_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='评论点赞';
 
 -- 表21 私信
 CREATE TABLE IF NOT EXISTS private_message (
   message_id  BIGINT       NOT NULL AUTO_INCREMENT COMMENT '私信ID',
   from_id     BIGINT       NOT NULL COMMENT '发送者',
   to_id       BIGINT       NOT NULL COMMENT '接收者',
-  content     VARCHAR(500) NOT NULL COMMENT '内容',
+  content     VARCHAR(500) DEFAULT NULL COMMENT '内容',
+  media_url   VARCHAR(300) DEFAULT NULL COMMENT '图片地址',
+  media_type  VARCHAR(10)  DEFAULT NULL COMMENT 'IMAGE',
+  attachment_url  VARCHAR(300) DEFAULT NULL COMMENT '附件地址',
+  attachment_name VARCHAR(200) DEFAULT NULL COMMENT '附件原始文件名',
+  audio_url   VARCHAR(300) DEFAULT NULL COMMENT '语音地址',
   is_read     TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1已读 0未读',
   create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (message_id),
@@ -406,8 +431,12 @@ CREATE TABLE IF NOT EXISTS room_chat (
   chat_id     BIGINT       NOT NULL AUTO_INCREMENT COMMENT '消息ID',
   room_id     BIGINT       NOT NULL COMMENT '房间',
   user_id     BIGINT       NOT NULL COMMENT '发送者',
-  type        VARCHAR(10)  NOT NULL DEFAULT 'TEXT' COMMENT 'TEXT/AUDIO',
+  type        VARCHAR(10)  NOT NULL DEFAULT 'TEXT' COMMENT 'TEXT/AUDIO/IMAGE/FILE',
   content     VARCHAR(500) DEFAULT NULL COMMENT '文字内容',
+  media_url   VARCHAR(300) DEFAULT NULL COMMENT '图片地址',
+  media_type  VARCHAR(10)  DEFAULT NULL COMMENT 'IMAGE',
+  attachment_url  VARCHAR(300) DEFAULT NULL COMMENT '附件地址',
+  attachment_name VARCHAR(200) DEFAULT NULL COMMENT '附件原始文件名',
   audio_url   VARCHAR(300) DEFAULT NULL COMMENT '语音地址',
   create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (chat_id),
@@ -461,3 +490,17 @@ CREATE TABLE IF NOT EXISTS room_locker (
   CONSTRAINT fk_locker_room FOREIGN KEY (room_id) REFERENCES room (room_id),
   CONSTRAINT fk_locker_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='房间储物柜文件';
+
+-- 表27 后台操作日志
+CREATE TABLE IF NOT EXISTS admin_operation_log (
+  log_id      BIGINT       NOT NULL AUTO_INCREMENT,
+  admin_id    BIGINT       NOT NULL,
+  action      VARCHAR(80)  NOT NULL,
+  target_type VARCHAR(40)  DEFAULT NULL,
+  target_id   BIGINT       DEFAULT NULL,
+  detail      VARCHAR(500) DEFAULT NULL,
+  create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (log_id),
+  KEY idx_admin_log_time (create_time),
+  CONSTRAINT fk_admin_log_admin FOREIGN KEY (admin_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台操作日志';

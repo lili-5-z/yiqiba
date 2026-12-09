@@ -44,10 +44,19 @@
                     <input class="input" id="post-tags" name="tags" maxlength="120"
                            placeholder="Servlet, JSP, MongoDB">
                 </div>
+                <div class="doc-field" style="grid-column: 1 / -1;">
+                    <label for="post-room">关联房间 <span class="doc-label-hint">（可选，发布后卡片会带房间入口）</span></label>
+                    <select class="input" id="post-room" name="roomId">
+                        <option value="">不关联房间</option>
+                        <c:forEach var="rm" items="${myRooms}">
+                            <option value="${rm.room_id}"><c:out value="${rm.title}"/></option>
+                        </c:forEach>
+                    </select>
+                </div>
             </div>
 
             <div class="muted small" style="margin-top:-12px;">
-                💡 在标签里填写你的房间名，即可自动关联对应房间（如：#考研英语自习室）
+                💡 也可以不选，直接在标签里填写房间名（如：#考研英语自习室），发布时会自动关联同名房间
             </div>
 
             <div class="doc-field">
@@ -286,9 +295,33 @@
         return null;
     }
 
+    // 标签里填了房间名时，顺手把「关联房间」下拉选好，避免只识别一半
+    var roomSelect = document.getElementById('post-room');
+    var tagInput = document.getElementById('post-tags');
+    function syncRoomByTags() {
+        if (!roomSelect || !tagInput || roomSelect.value) {
+            return;
+        }
+        var rooms = [];
+        Array.prototype.forEach.call(roomSelect.options, function (opt) {
+            if (opt.value) { rooms.push({ id: opt.value, name: opt.textContent.replace(/\s+/g, '').toLowerCase() }); }
+        });
+        var tags = tagInput.value.split(/[,，、;；]/);
+        for (var i = 0; i < tags.length; i++) {
+            var tag = tags[i].replace(/\s+/g, '').replace(/^[#＃]+/, '').toLowerCase();
+            if (!tag) { continue; }
+            for (var j = 0; j < rooms.length; j++) {
+                if (rooms[j].name === tag) {
+                    roomSelect.value = rooms[j].id;
+                    return;
+                }
+            }
+        }
+    }
+    if (tagInput) { tagInput.addEventListener('blur', syncRoomByTags); }
+
     form.addEventListener('submit', function (e) {
-        hidden.value = editor.innerHTML.trim();
-        if (title.value.trim().length < 2) {
+        hidden.value = editor.innerHTML.trim();        if (title.value.trim().length < 2) {
             e.preventDefault();
             statusEl.textContent = '标题至少 2 个字';
             title.focus();

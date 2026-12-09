@@ -22,13 +22,8 @@
         <div class="space-idcard-badges">
             <c:choose>
                 <c:when test="${isOwner}">
-                    <c:choose>
-                        <c:when test="${owner.verifyStatus == 'APPROVED'}"><span class="badge badge-secondary">已实名认证</span></c:when>
-                        <c:when test="${owner.verifyStatus == 'REJECTED'}"><span class="badge badge-danger">认证未通过</span></c:when>
-                        <c:otherwise><span class="badge badge-warning">待实名认证</span></c:otherwise>
-                    </c:choose>
-                    <c:if test="${owner.role == 'ADMIN' || owner.role == 'AUDITOR'}">
-                        <span class="badge badge-accent">${owner.role == 'ADMIN' ? '管理员' : '审核员'}</span>
+                    <c:if test="${owner.role == 'ADMIN'}">
+                        <span class="badge badge-accent">管理员</span>
                     </c:if>
                 </c:when>
                 <c:otherwise>
@@ -46,10 +41,7 @@
         <span class="tiny muted">加入于 <fmt:formatDate value="${owner.createTime}" pattern="yyyy-MM-dd"/></span>
         <c:if test="${isOwner}">
             <div class="space-idcard-actions">
-                <c:if test="${owner.verifyStatus != 'APPROVED'}">
-                    <a class="btn btn-sm btn-primary" href="${ctx}/verify">去实名认证</a>
-                </c:if>
-                <c:if test="${owner.role == 'ADMIN' || owner.role == 'AUDITOR'}">
+                <c:if test="${owner.role == 'ADMIN'}">
                     <a class="btn btn-sm btn-ghost" href="${ctx}/admin/dashboard">进入后台</a>
                 </c:if>
             </div>

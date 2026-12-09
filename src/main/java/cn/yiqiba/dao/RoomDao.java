@@ -71,7 +71,10 @@ public interface RoomDao {
 
     int countAll();
 
-    long addChat(long roomId, long userId, String type, String content, String audioUrl);
+    long addChat(long roomId, long userId, String type, String content, String audioUrl,
+                 String mediaUrl, String mediaType, String attachmentUrl, String attachmentName);
+
+    Map<String, Object> findChat(long chatId);
 
     List<Map<String, Object>> listChat(long roomId, long afterId);
 
