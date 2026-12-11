@@ -59,13 +59,32 @@ public class AdminService {
         int range = days == 30 ? 30 : 7;
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("days", range);
-        map.put("userSeries", adminDao.dailyUsers(range));
-        map.put("roomSeries", adminDao.dailyRooms(range));
-        map.put("postSeries", adminDao.dailyPosts(range));
-        map.put("focusSeries", adminDao.dailyFocusMinutes(range));
+        List<Map<String, Object>> userSeries = adminDao.dailyUsers(range);
+        List<Map<String, Object>> roomSeries = adminDao.dailyRooms(range);
+        List<Map<String, Object>> postSeries = adminDao.dailyPosts(range);
+        List<Map<String, Object>> focusSeries = adminDao.dailyFocusMinutes(range);
+        map.put("userSeries", userSeries);
+        map.put("roomSeries", roomSeries);
+        map.put("postSeries", postSeries);
+        map.put("focusSeries", focusSeries);
         map.put("activeUsers", adminDao.activeUsers(range));
-        map.put("focusMinutes", adminDao.focusMinutesTotal());
+        map.put("newUsers", sumSeries(userSeries));
+        map.put("newRooms", sumSeries(roomSeries));
+        map.put("newPosts", sumSeries(postSeries));
+        map.put("focusMinutes", sumSeries(focusSeries));
+        map.put("roomTypes", adminDao.roomTypeStats());
         return map;
+    }
+
+    private long sumSeries(List<Map<String, Object>> series) {
+        long total = 0L;
+        for (Map<String, Object> point : series) {
+            Object value = point.get("count");
+            if (value instanceof Number) {
+                total += ((Number) value).longValue();
+            }
+        }
+        return total;
     }
 
     public List<Map<String, Object>> logs(int limit) {

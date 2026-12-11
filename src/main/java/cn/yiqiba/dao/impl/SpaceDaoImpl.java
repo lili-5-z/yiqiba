@@ -10,9 +10,12 @@ import cn.yiqiba.entity.SpacePhoto;
 import cn.yiqiba.entity.SpaceProfile;
 import cn.yiqiba.entity.SpaceProject;
 import org.apache.commons.dbutils.handlers.ColumnListHandler;
+import org.apache.commons.dbutils.handlers.MapHandler;
 import org.apache.commons.dbutils.handlers.ScalarHandler;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class SpaceDaoImpl extends BaseDao implements SpaceDao {
 
@@ -43,6 +46,40 @@ public class SpaceDaoImpl extends BaseDao implements SpaceDao {
                     + "ON DUPLICATE KEY UPDATE " + column + "=VALUES(" + column + ")", userId, url);
         } catch (Exception e) {
             throw new RuntimeException("保存背景失败", e);
+        }
+    }
+
+    @Override
+    public Map<String, String> pageBackground(long userId, String pageKey) {
+        try {
+            Map<String, Object> row = qr.query(
+                    "SELECT bg_url, box_bg_url FROM space_page_bg WHERE user_id=? AND page_key=?",
+                    new MapHandler(), userId, pageKey);
+            Map<String, String> result = new HashMap<>();
+            if (row != null) {
+                Object bg = row.get("bg_url");
+                Object box = row.get("box_bg_url");
+                if (bg != null && !String.valueOf(bg).isEmpty()) {
+                    result.put("bgUrl", String.valueOf(bg));
+                }
+                if (box != null && !String.valueOf(box).isEmpty()) {
+                    result.put("boxBgUrl", String.valueOf(box));
+                }
+            }
+            return result;
+        } catch (Exception e) {
+            throw new RuntimeException("查询页面背景失败", e);
+        }
+    }
+
+    @Override
+    public void savePageBackground(long userId, String pageKey, boolean box, String url) {
+        String column = box ? "box_bg_url" : "bg_url";
+        try {
+            qr.update("INSERT INTO space_page_bg(user_id,page_key," + column + ") VALUES(?,?,?) "
+                    + "ON DUPLICATE KEY UPDATE " + column + "=VALUES(" + column + ")", userId, pageKey, url);
+        } catch (Exception e) {
+            throw new RuntimeException("保存页面背景失败", e);
         }
     }
 

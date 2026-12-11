@@ -34,8 +34,8 @@
                         <c:when test="${not empty music}">
                             <div class="space-music-player" data-space-player>
                                 <button class="space-music-toggle" type="button" data-music-toggle aria-label="播放背景音乐">
-                                    <svg data-icon-play viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-                                    <svg data-icon-pause viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" hidden><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
+                                    <svg data-icon-play viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                                    <svg data-icon-pause viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
                                 </button>
                                 <div class="space-music-track">
                                     <div class="space-music-line">
@@ -94,7 +94,7 @@
                                             <a class="room-card type-${r.room_type}" href="${ctx}/room/detail?id=${r.room_id}">
                                                 <div class="room-card-top">
                                                     <div class="room-title"><c:out value="${r.title}"/></div>
-                                                    <span class="badge badge-muted">${r.status == 'IN_PROGRESS' ? '进行中' : (r.status == 'PENDING' ? '待审核' : (r.status == 'ARCHIVED' ? '已结束' : '已通过'))}</span>
+                                                    <span class="badge ${r.status == 'BANNED' ? 'badge-danger' : 'badge-muted'}">${r.status == 'IN_PROGRESS' ? '进行中' : (r.status == 'PENDING' ? '待审核' : (r.status == 'REJECTED' ? '已驳回' : (r.status == 'ARCHIVED' ? '已结束' : (r.status == 'BANNED' ? '已封禁' : '已通过'))))}</span>
                                                 </div>
                                                 <div class="room-meta">
                                                     <span class="live-online" data-online-room="${r.room_id}"><i class="dot"></i><span data-online-text>-- 人在线</span></span>
@@ -279,8 +279,6 @@
         if (!player) { return; }
         var audio = player.querySelector('[data-music-audio]');
         var toggle = player.querySelector('[data-music-toggle]');
-        var playIcon = player.querySelector('[data-icon-play]');
-        var pauseIcon = player.querySelector('[data-icon-pause]');
         var time = player.querySelector('[data-music-time]');
         var progress = player.querySelector('[data-music-progress]');
 
@@ -301,8 +299,6 @@
 
         function syncPlaying() {
             var playing = !audio.paused && !audio.ended;
-            playIcon.hidden = playing;
-            pauseIcon.hidden = !playing;
             toggle.setAttribute('aria-label', playing ? '暂停背景音乐' : '播放背景音乐');
             player.classList.toggle('playing', playing);
         }

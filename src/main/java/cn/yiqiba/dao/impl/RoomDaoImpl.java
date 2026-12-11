@@ -35,6 +35,19 @@ public class RoomDaoImpl extends BaseDao implements RoomDao {
     }
 
     @Override
+    public int update(Room room) {
+        String sql = "UPDATE room SET room_type=?, title=?, description=?, content_ref=?, content_title=?, "
+                + "max_members=?, status=?, reject_reason=?, start_time=?, end_time=? WHERE room_id=?";
+        try {
+            return qr.update(sql, room.getRoomType(), room.getTitle(), room.getDescription(),
+                    room.getContentRef(), room.getContentTitle(), room.getMaxMembers(), room.getStatus(),
+                    room.getRejectReason(), room.getStartTime(), room.getEndTime(), room.getRoomId());
+        } catch (Exception e) {
+            throw new RuntimeException("更新房间失败", e);
+        }
+    }
+
+    @Override
     public Room findById(long roomId) {
         try {
             return qr.query("SELECT * FROM room WHERE room_id=?", bean(Room.class), roomId);
@@ -88,7 +101,7 @@ public class RoomDaoImpl extends BaseDao implements RoomDao {
     public List<Map<String, Object>> listMy(long userId) {
         try {
             return qr.query(SELECT + "WHERE (r.owner_id=? OR EXISTS(SELECT 1 FROM room_member m WHERE m.room_id=r.room_id AND m.user_id=?)) "
-                    + "AND r.status<>'REJECTED' ORDER BY r.update_time DESC LIMIT 20",
+                    + "ORDER BY r.update_time DESC LIMIT 20",
                     mapList(), userId, userId, userId);
         } catch (Exception e) {
             throw new RuntimeException("查询我的房间失败", e);
@@ -200,11 +213,30 @@ public class RoomDaoImpl extends BaseDao implements RoomDao {
     }
 
     @Override
-    public int ban(long roomId, String reason) {
+    public int ban(long roomId, String reason, java.util.Date banUntil) {
         try {
-            return qr.update("UPDATE room SET status='BANNED', reject_reason=? WHERE room_id=?", reason, roomId);
+            return qr.update("UPDATE room SET status='BANNED', reject_reason=?, ban_until=? WHERE room_id=?", reason, banUntil, roomId);
         } catch (Exception e) {
             throw new RuntimeException("封禁房间失败", e);
+        }
+    }
+
+    @Override
+    public int restore(long roomId, String status) {
+        try {
+            return qr.update("UPDATE room SET status=?, reject_reason=NULL, ban_until=NULL WHERE room_id=?", status, roomId);
+        } catch (Exception e) {
+            throw new RuntimeException("恢复房间失败", e);
+        }
+    }
+
+    @Override
+    public int releaseExpiredBans() {
+        try {
+            return qr.update("UPDATE room SET status='APPROVED', reject_reason=NULL, ban_until=NULL "
+                    + "WHERE status='BANNED' AND ban_until IS NOT NULL AND ban_until<=NOW()");
+        } catch (Exception e) {
+            throw new RuntimeException("解除到期房间封禁失败", e);
         }
     }
 

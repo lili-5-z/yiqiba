@@ -8,6 +8,8 @@ import java.util.Map;
 public interface RoomDao {
     long insert(Room room);
 
+    int update(Room room);
+
     Room findById(long roomId);
 
     Map<String, Object> findDetail(long roomId, long viewerId);
@@ -40,7 +42,11 @@ public interface RoomDao {
 
     int updateController(long roomId, Long controllerId);
 
-    int ban(long roomId, String reason);
+    int ban(long roomId, String reason, java.util.Date banUntil);
+
+    int restore(long roomId, String status);
+
+    int releaseExpiredBans();
 
     int updateLrc(long roomId, String lrcUrl);
 

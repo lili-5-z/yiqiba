@@ -39,6 +39,25 @@ public class SensitiveWordDaoImpl extends BaseDao implements SensitiveWordDao {
     }
 
     @Override
+    public SensitiveWord findById(long wordId) {
+        try {
+            return qr.query("SELECT * FROM sensitive_word WHERE word_id=?", bean(SensitiveWord.class), wordId);
+        } catch (Exception e) {
+            throw new RuntimeException("查询敏感词失败", e);
+        }
+    }
+
+    @Override
+    public int update(SensitiveWord word) {
+        try {
+            return qr.update("UPDATE sensitive_word SET word=?,level=?,category=? WHERE word_id=?",
+                    word.getWord(), word.getLevel(), word.getCategory(), word.getWordId());
+        } catch (Exception e) {
+            throw new RuntimeException("更新敏感词失败", e);
+        }
+    }
+
+    @Override
     public int delete(long wordId) {
         try {
             return qr.update("DELETE FROM sensitive_word WHERE word_id=?", wordId);

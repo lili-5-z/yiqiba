@@ -24,6 +24,7 @@ public class Room {
     private Date startTime;
     private Date endTime;
     private String rejectReason;
+    private Date banUntil;
     private Date createTime;
     private Date updateTime;
 
@@ -67,6 +68,8 @@ public class Room {
     public void setEndTime(Date endTime) { this.endTime = endTime; }
     public String getRejectReason() { return rejectReason; }
     public void setRejectReason(String rejectReason) { this.rejectReason = rejectReason; }
+    public Date getBanUntil() { return banUntil; }
+    public void setBanUntil(Date banUntil) { this.banUntil = banUntil; }
     public Date getCreateTime() { return createTime; }
     public void setCreateTime(Date createTime) { this.createTime = createTime; }
     public Date getUpdateTime() { return updateTime; }

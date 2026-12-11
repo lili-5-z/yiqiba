@@ -176,6 +176,36 @@ public class RoomService {
 
     public long create(long ownerId, String roomType, String title, String description, String contentRef,
                        String contentTitle, int maxMembers, String startTime, String endTime) throws BusinessException {
+        Room room = buildRoom(null, ownerId, roomType, title, description, contentRef, contentTitle,
+                maxMembers, startTime, endTime);
+        long roomId = roomDao.insert(room);
+        roomDao.addMember(roomId, ownerId);
+        return roomId;
+    }
+
+    /** 房主修改待审核或已驳回的房间：重新过风控后再次进入审核队列。 */
+    public void update(long roomId, long ownerId, String roomType, String title, String description,
+                       String contentRef, String contentTitle, int maxMembers,
+                       String startTime, String endTime) throws BusinessException {
+        Room existing = requireRoom(roomId);
+        if (existing.getOwnerId() == null || existing.getOwnerId().longValue() != ownerId) {
+            throw new BusinessException("只有房主可以修改自己的房间");
+        }
+        if (!"REJECTED".equals(existing.getStatus()) && !"PENDING".equals(existing.getStatus())) {
+            throw new BusinessException("只有待审核或已驳回的房间可以修改");
+        }
+        Room room = buildRoom(existing, ownerId, roomType, title, description, contentRef, contentTitle,
+                maxMembers, startTime, endTime);
+        // 驳回后修改的内容必须重新人工复核
+        room.setStatus("PENDING");
+        room.setRejectReason(null);
+        roomDao.update(room);
+    }
+
+    /** 校验房间字段并做风控：高危拦截，命中低/中危进入待审核，未命中直接上架。 */
+    private Room buildRoom(Room target, long ownerId, String roomType, String title, String description,
+                           String contentRef, String contentTitle, int maxMembers,
+                           String startTime, String endTime) throws BusinessException {
         String type = BeanValidator.require(roomType, "房间类型");
         if (!TYPES.contains(type)) {
             throw new BusinessException("房间类型不合法");
@@ -193,6 +223,7 @@ public class RoomService {
         if (!end.after(start)) {
             throw new BusinessException("结束时间必须晚于开始时间");
         }
+        String safeContentTitle = contentTitle == null ? "" : contentTitle.trim();
         String ref = normalizeContentRef(contentRef);
         if ("VIDEO".equals(type) && ref.isEmpty()) {
             throw new BusinessException("视频房间需要填写视频链接");
@@ -211,24 +242,44 @@ public class RoomService {
         if (ref.length() > 300) {
             throw new BusinessException("内容链接不能超过 300 个字符");
         }
-        Room room = new Room();
+
+        // 与动态共用一套风控：高危直接拦截，命中低/中危进入人工审核
+        Dfa.Result scan = ServiceFactory.sensitive().check(
+                roomTitle + "\n" + (desc == null ? "" : desc) + "\n" + safeContentTitle);
+        if (scan.isHigh()) {
+            throw new BusinessException("房间信息含高危敏感词，无法发布");
+        }
+        if (scan.isMedium()) {
+            roomTitle = ServiceFactory.sensitive().check(roomTitle).getMasked();
+            if (desc != null) {
+                desc = ServiceFactory.sensitive().check(desc).getMasked();
+            }
+            safeContentTitle = ServiceFactory.sensitive().check(safeContentTitle).getMasked();
+        }
+
+        Room room = target == null ? new Room() : target;
         room.setOwnerId(ownerId);
         room.setRoomType(type);
         room.setTitle(roomTitle);
         room.setDescription(desc);
         room.setContentRef(contentRef == null ? null : contentRef.trim());
-        room.setContentTitle(contentTitle == null ? null : contentTitle.trim());
+        room.setContentTitle(safeContentTitle.isEmpty() ? null : safeContentTitle);
         room.setMaxMembers(maxMembers);
-        // 直接发布：创建即可进入，审核制取消；违规房间由管理员在举报处理里封禁
-        room.setStatus("APPROVED");
+        room.setStatus(scan.hasHit() ? "PENDING" : "APPROVED");
         room.setStartTime(start);
         room.setEndTime(end);
-        long roomId = roomDao.insert(room);
-        roomDao.addMember(roomId, ownerId);
-        return roomId;
+        return room;
+    }
+
+    /** 仅返回已封禁房间，用于向普通访客展示独立的封禁提示页。 */
+    public Room bannedInfo(long roomId) {
+        roomDao.releaseExpiredBans();
+        Room room = roomDao.findById(roomId);
+        return room != null && "BANNED".equals(room.getStatus()) ? room : null;
     }
 
     public Map<String, Object> detail(long roomId, long viewerId, User viewer) throws BusinessException {
+        roomDao.releaseExpiredBans();
         Map<String, Object> room = roomDao.findDetail(roomId, viewerId);
         if (room == null) {
             throw new BusinessException("房间不存在");
@@ -236,7 +287,7 @@ public class RoomService {
         String status = String.valueOf(room.get("status"));
         boolean owner = viewer != null && room.get("owner_id") != null
                 && ((Number) room.get("owner_id")).longValue() == viewer.getUserId();
-        boolean admin = viewer != null && viewer.isAdmin();
+        boolean admin = viewer != null && viewer.isStaff();
         if ("BANNED".equals(status) && !admin) {
             throw new BusinessException("该房间已被封禁");
         }
@@ -247,22 +298,27 @@ public class RoomService {
     }
 
     public List<Map<String, Object>> listPublic(String roomType, String keyword, long viewerId) {
+        roomDao.releaseExpiredBans();
         return roomDao.listPublic(roomType, keyword, viewerId);
     }
 
     public List<Map<String, Object>> listMy(long userId) {
+        roomDao.releaseExpiredBans();
         return roomDao.listMy(userId);
     }
 
     public List<Map<String, Object>> listByOwner(long ownerId) {
+        roomDao.releaseExpiredBans();
         return roomDao.listByOwner(ownerId);
     }
 
     public List<Map<String, Object>> listAll() {
+        roomDao.releaseExpiredBans();
         return roomDao.listAll();
     }
 
     public List<Map<String, Object>> listPending() {
+        roomDao.releaseExpiredBans();
         return roomDao.listPending();
     }
 
@@ -520,29 +576,47 @@ public class RoomService {
         }
     }
 
-    /** 管理员封禁房间：列表不再展示，非管理员进不去；解封需改回 APPROVED。 */
-    public void ban(long roomId, String reason) throws BusinessException {
+    /** 管理员封禁房间：支持限时与永久封禁，并发送站内通知给房主。 */
+    public void ban(long roomId, String reason, String banUntil, boolean permanent) throws BusinessException {
         Room room = requireRoom(roomId);
         if ("BANNED".equals(room.getStatus())) {
             return;
         }
-        roomDao.ban(roomId, BeanValidator.length(reason, "封禁理由", 200));
+        Date until = null;
+        if (!permanent) {
+            until = parseTime(banUntil, "解封时间");
+            if (!until.after(new Date())) {
+                throw new BusinessException("解封时间必须晚于当前时间");
+            }
+        }
+        String cleanReason = BeanValidator.length(reason, "封禁理由", 200);
+        roomDao.ban(roomId, cleanReason, until);
+        String duration = until == null ? "永久封禁" : "封禁至 " + new SimpleDateFormat("yyyy-MM-dd HH:mm").format(until);
+        StringBuilder notice = new StringBuilder("你创建的房间「").append(room.getTitle()).append("」已被管理员封禁，")
+                .append(duration).append('。');
+        if (cleanReason != null && !cleanReason.trim().isEmpty()) {
+            notice.append("封禁理由：").append(cleanReason.trim()).append('。');
+        }
+        notice.append("如有异议，可前往意见反馈申诉。");
+        try {
+            ServiceFactory.message().addNotice(room.getOwnerId(), "ROOM", notice.toString(), "/room/detail?id=" + roomId);
+        } catch (Exception ignored) {
+            // 通知失败不影响封禁结果
+        }
     }
 
     /** 后台房间状态管理：通过、封禁、归档、恢复。 */
-    public void adminSetStatus(long roomId, String status, String reason) throws BusinessException {
+    public void adminSetStatus(long roomId, String status, String reason, String banUntil, boolean permanent) throws BusinessException {
         Room room = requireRoom(roomId);
         if (!"APPROVED".equals(status) && !"BANNED".equals(status) && !"ARCHIVED".equals(status) && !"REJECTED".equals(status)) {
             throw new BusinessException("房间状态不合法");
         }
         if ("BANNED".equals(status)) {
-            ban(roomId, BeanValidator.length(reason, "封禁理由", 200));
+            ban(roomId, reason, banUntil, permanent);
+        } else if ("BANNED".equals(room.getStatus())) {
+            roomDao.restore(roomId, status);
         } else {
             roomDao.updateStatus(roomId, status);
-            if (reason != null && !reason.trim().isEmpty()) {
-                roomDao.ban(roomId, reason);
-                roomDao.updateStatus(roomId, status);
-            }
         }
     }
 
@@ -826,14 +900,18 @@ public class RoomService {
         if (!"PENDING".equals(room.getStatus())) {
             throw new BusinessException("该房间已审核");
         }
-        if (pass) {
-            roomDao.audit(roomId, "APPROVED", null);
-        } else {
-            roomDao.audit(roomId, "REJECTED", BeanValidator.length(reason, "驳回理由", 200));
+        String rejectReason = pass ? null : BeanValidator.length(reason, "驳回理由", 200);
+        roomDao.audit(roomId, pass ? "APPROVED" : "REJECTED", rejectReason);
+        try {
+            ServiceFactory.message().createAuditNotice(room.getOwnerId(), "房间", pass, rejectReason,
+                    "/room/detail?id=" + roomId);
+        } catch (Exception ignored) {
+            // 通知失败不影响审核结果
         }
     }
 
     private Room requireRoom(long roomId) throws BusinessException {
+        roomDao.releaseExpiredBans();
         Room room = roomDao.findById(roomId);
         if (room == null) {
             throw new BusinessException("房间不存在");

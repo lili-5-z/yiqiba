@@ -6,7 +6,7 @@
 <c:set var="activeNav" value=""/>
 <%@ include file="common/header.jspf" %>
 
-<div class="book-stage">
+<div class="book-stage" id="authStage" data-initial-mode="${mode == 'register' ? 'register' : 'login'}">
     <div class="auth-book" id="authBook">
         <div class="book-page book-left" id="bookLeft">
             <div class="book-paper" id="paperLeft"></div>
@@ -51,9 +51,12 @@
     </div>
 
     <!-- 登录表单 -->
-    <div id="blk-login" class="book-block book-form">
-        <h2>欢迎回来 👋</h2>
-        <p class="sub">继续今天的学习计划，你的同伴在等你。</p>
+    <div id="blk-login" class="book-block book-form auth-pane">
+        <div class="auth-head">
+            <span class="badge badge-primary">今天也在一起吧</span>
+            <h2>欢迎回来 👋</h2>
+            <p class="sub">继续今天的学习计划，你的同伴在等你。</p>
+        </div>
         <c:if test="${not empty loginError}">
             <div class="form-error mb-16">${loginError}</div>
         </c:if>
@@ -73,47 +76,110 @@
         </form>
         <div class="book-form-foot">
             <span class="hint">忘记密码？请联系管理员重置</span>
-            <button class="link-btn auth-switch-mobile" type="button" data-auth-tab="register">没有账号，去注册 →</button>
+            <button class="link-btn" type="button" data-auth-tab="register">没有账号，去注册 →</button>
         </div>
+
+        <div class="auth-perks">
+            <div class="auth-perks-head"><span>登录后你可以</span><i></i></div>
+            <div class="perk-grid">
+                <div class="perk">
+                    <span class="perk-emoji">🪑</span>
+                    <div><b>同步自习</b><small>一起学 / 听 / 看</small></div>
+                </div>
+                <div class="perk">
+                    <span class="perk-emoji">🎯</span>
+                    <div><b>目标打卡</b><small>连续天数不断</small></div>
+                </div>
+                <div class="perk">
+                    <span class="perk-emoji">🌱</span>
+                    <div><b>记录成长</b><small>写下每个今天</small></div>
+                </div>
+            </div>
+        </div>
+
         <div class="demo-accounts">
-            演示账号：<b>xiaochen</b> / <b>xiaoyu</b> / <b>xiaolin</b> / <b>newbie</b>，密码均为 <b>123456</b><br>
-            管理后台：<b>admin</b>（管理员），密码同上
+            <div class="demo-head">
+                <span>演示账号</span>
+                <span class="demo-tip">点击自动填入</span>
+            </div>
+            <div class="demo-chips">
+                <button class="demo-chip" type="button" data-demo-user="xiaochen">xiaochen</button>
+                <button class="demo-chip" type="button" data-demo-user="xiaoyu">xiaoyu</button>
+                <button class="demo-chip" type="button" data-demo-user="xiaolin">xiaolin</button>
+                <button class="demo-chip" type="button" data-demo-user="newbie">newbie</button>
+                <button class="demo-chip" type="button" data-demo-user="auditor">auditor（审核员）</button>
+            </div>
+            <p class="demo-note">密码均为 <b>123456</b>；管理后台：<b>admin</b>（管理员）、<b>auditor</b>（审核员），密码相同。</p>
         </div>
     </div>
 
     <!-- 注册表单 -->
-    <div id="blk-register" class="book-block book-form">
-        <h2>加入一起吧 🌱</h2>
-        <p class="sub">注册后即可创建房间、加入共伴和发布内容。</p>
+    <div id="blk-register" class="book-block book-form auth-pane">
+        <div class="auth-head">
+            <span class="badge badge-primary">开启你的共伴手账</span>
+            <h2>加入一起吧 🌱</h2>
+            <p class="sub">注册后即可创建房间、加入共伴和发布内容。</p>
+        </div>
+        <p class="auth-draft-note" id="reg-draft-note" hidden></p>
         <c:if test="${not empty registerError}">
             <div class="form-error mb-16">${registerError}</div>
         </c:if>
         <form class="auth-form" method="post" action="${ctx}/register">
-            <div class="field">
-                <label for="reg-username">账号</label>
-                <input class="input" id="reg-username" name="username" value="${username}"
-                       placeholder="3-20 位字母、数字或下划线" required>
-            </div>
-            <div class="field">
-                <label for="reg-nickname">昵称</label>
-                <input class="input" id="reg-nickname" name="nickname" value="${nickname}"
-                       placeholder="大家怎么称呼你" required>
+            <div class="form-row">
+                <div class="field">
+                    <label for="reg-username">账号</label>
+                    <input class="input" id="reg-username" name="username" value="${username}"
+                           placeholder="3-20 位字母、数字或下划线" required>
+                </div>
+                <div class="field">
+                    <label for="reg-nickname">昵称</label>
+                    <input class="input" id="reg-nickname" name="nickname" value="${nickname}"
+                           placeholder="大家怎么称呼你" required>
+                </div>
             </div>
             <div class="field">
                 <label for="reg-email">邮箱（可选）</label>
                 <input class="input" id="reg-email" type="email" name="email" value="${email}"
                        placeholder="用于接收账号相关通知">
             </div>
-            <div class="field">
-                <label for="reg-password">密码</label>
-                <input class="input" id="reg-password" type="password" name="password"
-                       placeholder="6-32 位密码" autocomplete="new-password" required>
+            <div class="form-row">
+                <div class="field">
+                    <label for="reg-password">密码</label>
+                    <input class="input" id="reg-password" type="password" name="password"
+                           placeholder="6-32 位密码" autocomplete="new-password" required>
+                </div>
+                <div class="field">
+                    <label for="reg-password2">确认密码</label>
+                    <input class="input" id="reg-password2" type="password" name="confirmPassword"
+                           placeholder="再输入一次" autocomplete="new-password" required>
+                </div>
             </div>
             <button class="btn btn-primary btn-block" type="submit">注册并开始</button>
         </form>
         <div class="book-form-foot">
             <span class="hint">注册即表示同意一起吧社区规范</span>
-            <button class="link-btn auth-switch-mobile" type="button" data-auth-tab="login">已有账号？直接登录</button>
+            <span class="foot-links">
+                <button class="link-btn" type="button" id="reg-clear">清空重填</button>
+                <button class="link-btn" type="button" data-auth-tab="login">已有账号？直接登录 →</button>
+            </span>
+        </div>
+
+        <div class="auth-perks">
+            <div class="auth-perks-head"><span>注册后你可以</span><i></i></div>
+            <div class="perk-grid">
+                <div class="perk">
+                    <span class="perk-emoji">🏠</span>
+                    <div><b>创建房间</b><small>和同伴同步专注</small></div>
+                </div>
+                <div class="perk">
+                    <span class="perk-emoji">🎯</span>
+                    <div><b>共享目标</b><small>每天打卡攒天数</small></div>
+                </div>
+                <div class="perk">
+                    <span class="perk-emoji">📮</span>
+                    <div><b>成长动态</b><small>把今天写下来</small></div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -160,7 +226,130 @@
             });
         });
 
-        render('${mode == 'register' ? 'register' : 'login'}');
+        // 演示账号胶囊：点击后把账号与默认密码填进登录表单，省去手动输入
+        document.querySelectorAll('[data-demo-user]').forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                var usernameInput = document.getElementById('login-username');
+                var passwordInput = document.getElementById('login-password');
+                if (!usernameInput || !passwordInput) {
+                    return;
+                }
+                usernameInput.value = chip.getAttribute('data-demo-user');
+                passwordInput.value = '123456';
+                usernameInput.focus();
+            });
+        });
+
+        // ── 注册草稿：填了一半下次进来不用重填 ──
+        // 只保存账号 / 昵称 / 邮箱；密码属于敏感信息，不写进本地存储，恢复时需重新输入。
+        var REG_DRAFT_KEY = 'yqb.regDraft';
+        var regUsername = document.getElementById('reg-username');
+        var regNickname = document.getElementById('reg-nickname');
+        var regEmail = document.getElementById('reg-email');
+        var regPassword = document.getElementById('reg-password');
+        var regPassword2 = document.getElementById('reg-password2');
+        var regDraftNote = document.getElementById('reg-draft-note');
+        var regClearBtn = document.getElementById('reg-clear');
+        var regSaveTimer = null;
+
+        function regFormatTime(ts) {
+            var d = new Date(ts || Date.now());
+            function p(n) { return n < 10 ? '0' + n : '' + n; }
+            return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+        }
+
+        function regReadDraft() {
+            try {
+                var raw = localStorage.getItem(REG_DRAFT_KEY);
+                return raw ? JSON.parse(raw) : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function regClearDraft() {
+            try { localStorage.removeItem(REG_DRAFT_KEY); } catch (e) { }
+            if (regDraftNote) {
+                regDraftNote.hidden = true;
+                regDraftNote.textContent = '';
+            }
+        }
+
+        function regSaveNow() {
+            if (!regUsername) { return; }
+            var data = {
+                username: regUsername.value.trim(),
+                nickname: regNickname ? regNickname.value.trim() : '',
+                email: regEmail ? regEmail.value.trim() : '',
+                savedAt: Date.now()
+            };
+            if (!data.username && !data.nickname && !data.email) {
+                regClearDraft();
+                return;
+            }
+            try { localStorage.setItem(REG_DRAFT_KEY, JSON.stringify(data)); } catch (e) { }
+        }
+
+        function regScheduleSave() {
+            if (regSaveTimer) { clearTimeout(regSaveTimer); }
+            regSaveTimer = setTimeout(regSaveNow, 700);
+        }
+
+        // 恢复时只填空缺字段：服务端因注册失败回填的内容优先，不被旧草稿盖掉
+        function regRestoreDraft() {
+            var d = regReadDraft();
+            if (!d || (!d.username && !d.nickname && !d.email)) { return; }
+            var filled = false;
+            if (regUsername && !regUsername.value.trim() && d.username) {
+                regUsername.value = d.username;
+                filled = true;
+            }
+            if (regNickname && !regNickname.value.trim() && d.nickname) {
+                regNickname.value = d.nickname;
+                filled = true;
+            }
+            if (regEmail && !regEmail.value.trim() && d.email) {
+                regEmail.value = d.email;
+                filled = true;
+            }
+            if (filled && regDraftNote) {
+                regDraftNote.textContent = '已恢复 ' + regFormatTime(d.savedAt) + ' 填写的内容，密码需重新输入';
+                regDraftNote.hidden = false;
+            }
+        }
+
+        [regUsername, regNickname, regEmail].forEach(function (el) {
+            if (el) { el.addEventListener('input', regScheduleSave); }
+        });
+        window.addEventListener('beforeunload', regSaveNow);
+
+        if (regClearBtn) {
+            regClearBtn.addEventListener('click', function () {
+                if (!window.confirm('确定清空已填写的内容吗？已保存的草稿也会一起删除。')) { return; }
+                if (regUsername) { regUsername.value = ''; }
+                if (regNickname) { regNickname.value = ''; }
+                if (regEmail) { regEmail.value = ''; }
+                if (regPassword) { regPassword.value = ''; }
+                if (regPassword2) { regPassword2.value = ''; }
+                regClearDraft();
+                if (regUsername) { regUsername.focus(); }
+            });
+        }
+
+        // 真正提交后才清理草稿（浏览器原生校验不通过时不会触发 submit），
+        // 若注册被服务端拒绝，账号 / 昵称 / 邮箱会由后端回填，不会丢内容。
+        if (register) {
+            var regForm = register.querySelector('form');
+            if (regForm) {
+                regForm.addEventListener('submit', function () {
+                    if (regSaveTimer) { clearTimeout(regSaveTimer); }
+                    regClearDraft();
+                });
+            }
+        }
+
+        render(document.getElementById('authStage').getAttribute('data-initial-mode'));
+        regRestoreDraft();
     })();
 </script>
 

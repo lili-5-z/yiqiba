@@ -105,6 +105,18 @@ public class MessageDaoImpl extends BaseDao implements MessageDao {
     }
 
     @Override
+    public long addAnnouncement(String title, String content, String level) {
+        try {
+            Number key = qr.insert("INSERT INTO user_notice(user_id,type,title,level,content,link) "
+                            + "VALUES(NULL,'SYSTEM',?,?,?,NULL)",
+                    new ScalarHandler<Number>(), title, level, content);
+            return key == null ? 0L : key.longValue();
+        } catch (Exception e) {
+            throw new RuntimeException("发布公告失败", e);
+        }
+    }
+
+    @Override
     public List<Map<String, Object>> listNotices(long me) {
         try {
             return qr.query("SELECT * FROM user_notice WHERE user_id=? OR user_id IS NULL "

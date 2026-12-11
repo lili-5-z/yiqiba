@@ -329,6 +329,17 @@
             head.appendChild(close);
             dialog.appendChild(head);
             if (options.hint) { dialog.appendChild(node('p', 'social-modal-hint', options.hint)); }
+            var category = null;
+            if (Array.isArray(options.categories) && options.categories.length) {
+                category = node('select', 'input social-modal-category');
+                category.style.marginBottom = '10px';
+                options.categories.forEach(function (item) {
+                    var option = node('option', null, item);
+                    option.value = item;
+                    category.appendChild(option);
+                });
+                dialog.appendChild(category);
+            }
             var textarea = node('textarea', 'input social-modal-input');
             textarea.rows = 4;
             textarea.maxLength = options.maxLength || 200;
@@ -360,7 +371,7 @@
                     window.YQB.toast('请填写内容', 'err');
                     return;
                 }
-                finish(value);
+                finish(category ? { category: category.value, reason: value } : value);
             });
         });
     }

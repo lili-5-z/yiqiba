@@ -28,6 +28,24 @@ public class AdminUserService {
                 target.getUsername() + (enabled ? " 已启用" : " 已禁用"));
     }
 
+    /** 调整账号角色：普通用户 / 审核员 / 管理员。 */
+    public void setRole(long adminId, long userId, String role) throws BusinessException {
+        if (adminId == userId) {
+            throw new BusinessException("不能修改自己的角色");
+        }
+        String targetRole = role == null ? "" : role.trim().toUpperCase();
+        if (!"USER".equals(targetRole) && !"AUDITOR".equals(targetRole) && !"ADMIN".equals(targetRole)) {
+            throw new BusinessException("角色不合法");
+        }
+        User target = requireTarget(adminId, userId);
+        if (target.isAdmin() && !"ADMIN".equals(targetRole) && userDao.countAdmins() <= 1) {
+            throw new BusinessException("不能降级最后一个管理员");
+        }
+        userDao.updateRole(userId, targetRole);
+        ServiceFactory.admin().log(adminId, "CHANGE_ROLE", "USER", userId,
+                target.getUsername() + " 角色改为 " + targetRole);
+    }
+
     public void resetPassword(long adminId, long userId) throws BusinessException {
         User target = requireTarget(adminId, userId);
         userDao.updatePassword(userId, PasswordUtil.hash("123456"));

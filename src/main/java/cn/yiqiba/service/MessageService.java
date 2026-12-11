@@ -100,19 +100,20 @@ public class MessageService {
         return messageDao.unreadNoticeCount(me);
     }
 
-    public void addAnnouncement(String content, String link) throws BusinessException {
+    public void addAnnouncement(String title, String content, String level) throws BusinessException {
+        String heading = title == null ? "" : title.trim();
+        if (heading.isEmpty() || heading.length() > 100) {
+            throw new BusinessException("公告标题需为 1-100 字");
+        }
         String text = content == null ? "" : content.trim();
         if (text.isEmpty() || text.length() > 500) {
             throw new BusinessException("公告内容需为 1-500 字");
         }
-        String target = link == null ? null : link.trim();
-        if (target != null && target.isEmpty()) {
-            target = null;
+        String lv = level == null ? "INFO" : level.trim().toUpperCase();
+        if (!"INFO".equals(lv) && !"WARNING".equals(lv) && !"URGENT".equals(lv)) {
+            throw new BusinessException("公告级别不正确");
         }
-        if (target != null && target.length() > 300) {
-            throw new BusinessException("公告链接过长");
-        }
-        messageDao.addNotice(null, "SYSTEM", text, target);
+        messageDao.addAnnouncement(heading, text, lv);
     }
 
     /** 解析正文中的 @昵称，给被提及者写入通知。 */

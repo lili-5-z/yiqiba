@@ -3,11 +3,10 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="adminPageTitle" value="操作日志"/>
-<c:set var="adminPageSub" value="后台关键操作追溯"/>
+<c:set var="adminPageSub" value="后台关键操作追溯，显示最近 200 条记录"/>
 <c:set var="activeAdmin" value="logs"/>
 <%@ include file="common/admin-header.jspf" %>
 
-<div class="section-head"><div><h2>后台操作日志</h2><div class="sub">显示最近 200 条记录</div></div></div>
 <div class="card">
     <c:choose>
         <c:when test="${empty logs}"><div class="admin-empty">暂无操作记录</div></c:when>

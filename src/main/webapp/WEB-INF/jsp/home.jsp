@@ -125,24 +125,32 @@
                     <c:otherwise>
                         <div class="flex" style="flex-direction:column;gap:14px;">
                             <c:forEach var="p" items="${latestPosts}" end="2">
-                                <div class="note-card">
-                                    <div class="note-head">
-                                        <a class="flex gap-10" href="${ctx}/space?id=${p.user_id}" title="进入 TA 的空间"
-                                           style="align-items:center;min-width:0;">
-                                            <span class="avatar">${fn:substring(p.author_name, 0, 1)}</span>
-                                            <div class="meta">
-                                                <b><c:out value="${p.author_name}"/></b>
-                                                <small><fmt:formatDate value="${p.create_time}" pattern="MM-dd HH:mm"/> · ${empty p.room_title ? '发现' : p.room_title}</small>
-                                            </div>
+                                <div class="note-card ${not empty p.media_url and p.media_type != 'VIDEO' ? 'has-cover' : ''}">
+                                    <div class="note-main">
+                                        <div class="note-head">
+                                            <a class="flex gap-10" href="${ctx}/space?id=${p.user_id}" title="进入 TA 的空间"
+                                               style="align-items:center;min-width:0;">
+                                                <span class="avatar">${fn:substring(p.author_name, 0, 1)}</span>
+                                                <div class="meta">
+                                                    <b><c:out value="${p.author_name}"/></b>
+                                                    <small><fmt:formatDate value="${p.create_time}" pattern="MM-dd HH:mm"/> · ${empty p.room_title ? '发现' : p.room_title}</small>
+                                                </div>
+                                            </a>
+                                            <span class="badge badge-secondary">已审核</span>
+                                        </div>
+                                        <a class="note-title" href="${ctx}/discover?action=detail&id=${p.post_id}"><c:out value="${p.title}"/></a>
+                                        <div class="note-excerpt"><c:out value="${p.excerpt}"/></div>
+                                        <div class="note-foot">
+                                            <span>💬 ${p.comment_count}</span>
+                                            <a href="${ctx}/discover?action=detail&id=${p.post_id}">阅读全文 →</a>
+                                        </div>
+                                    </div>
+                                    <c:if test="${not empty p.media_url and p.media_type != 'VIDEO'}">
+                                        <a class="note-cover" href="${ctx}/discover?action=detail&id=${p.post_id}"
+                                           title="查看动态详情">
+                                            <img src="${ctx}${p.media_url}" alt="动态封面" loading="lazy">
                                         </a>
-                                        <span class="badge badge-secondary">已审核</span>
-                                    </div>
-                                    <a class="note-title" href="${ctx}/discover?action=detail&id=${p.post_id}"><c:out value="${p.title}"/></a>
-                                    <div class="note-excerpt"><c:out value="${p.excerpt}"/></div>
-                                    <div class="note-foot">
-                                        <span>💬 ${p.comment_count}</span>
-                                        <a href="${ctx}/discover?action=detail&id=${p.post_id}">阅读全文 →</a>
-                                    </div>
+                                    </c:if>
                                 </div>
                             </c:forEach>
                         </div>

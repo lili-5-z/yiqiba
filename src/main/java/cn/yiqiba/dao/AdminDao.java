@@ -16,6 +16,8 @@ public interface AdminDao {
 
     long activeUsers(int days);
 
+    List<Map<String, Object>> roomTypeStats();
+
     List<Map<String, Object>> listLogs(int limit);
 
     int insertLog(long adminId, String action, String targetType, Long targetId, String detail);

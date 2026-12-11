@@ -26,6 +26,8 @@ public interface PostDao {
 
     List<Map<String, Object>> listPending();
 
+    List<Map<String, Object>> listForAudit();
+
     int audit(long postId, String status, String rejectReason);
 
     int countByStatus(String status);

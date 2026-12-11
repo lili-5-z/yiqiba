@@ -79,6 +79,15 @@ public class UserDaoImpl extends BaseDao implements UserDao {
     }
 
     @Override
+    public int updateRole(long userId, String role) {
+        try {
+            return qr.update("UPDATE `user` SET role=? WHERE user_id=?", role, userId);
+        } catch (Exception e) {
+            throw new RuntimeException("更新用户角色失败", e);
+        }
+    }
+
+    @Override
     public int updatePassword(long userId, String passwordHash) {
         try {
             return qr.update("UPDATE `user` SET password=? WHERE user_id=?", passwordHash, userId);
@@ -125,7 +134,7 @@ public class UserDaoImpl extends BaseDao implements UserDao {
     }
 
     @Override
-    public List<Map<String, Object>> listAdmin(String keyword, String status, int offset, int limit) {
+    public List<Map<String, Object>> listAdmin(String keyword, String role, String status, int offset, int limit) {
         StringBuilder sql = new StringBuilder("SELECT user_id,username,email,nickname,role,status,last_login,create_time "
                 + "FROM `user` WHERE username<>'__deleted_user__'");
         List<Object> params = new ArrayList<>();
@@ -135,6 +144,10 @@ public class UserDaoImpl extends BaseDao implements UserDao {
             params.add(like);
             params.add(like);
             params.add(like);
+        }
+        if (role != null && !role.trim().isEmpty()) {
+            sql.append(" AND role=?");
+            params.add(role.trim());
         }
         if (status != null && !status.trim().isEmpty()) {
             sql.append(" AND status=?");
@@ -151,7 +164,7 @@ public class UserDaoImpl extends BaseDao implements UserDao {
     }
 
     @Override
-    public long countAdmin(String keyword, String status) {
+    public long countAdmin(String keyword, String role, String status) {
         StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM `user` WHERE username<>'__deleted_user__'");
         List<Object> params = new ArrayList<>();
         if (keyword != null && !keyword.trim().isEmpty()) {
@@ -160,6 +173,10 @@ public class UserDaoImpl extends BaseDao implements UserDao {
             params.add(like);
             params.add(like);
             params.add(like);
+        }
+        if (role != null && !role.trim().isEmpty()) {
+            sql.append(" AND role=?");
+            params.add(role.trim());
         }
         if (status != null && !status.trim().isEmpty()) {
             sql.append(" AND status=?");

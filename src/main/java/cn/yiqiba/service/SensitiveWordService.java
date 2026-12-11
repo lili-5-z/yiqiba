@@ -74,7 +74,33 @@ public class SensitiveWordService {
         return result;
     }
 
+    public SensitiveWord find(long wordId) {
+        return dao.findById(wordId);
+    }
+
     public void add(String word, String level, String category) throws BusinessException {
+        SensitiveWord entity = validatedWord(word, level, category);
+        if (dao.findByWord(entity.getWord()) != null) {
+            throw new BusinessException("该敏感词已存在");
+        }
+        dao.insert(entity);
+        reload();
+    }
+
+    public void update(long wordId, String word, String level, String category) throws BusinessException {
+        SensitiveWord entity = validatedWord(word, level, category);
+        SensitiveWord duplicate = dao.findByWord(entity.getWord());
+        if (duplicate != null && !duplicate.getWordId().equals(wordId)) {
+            throw new BusinessException("该敏感词已存在");
+        }
+        entity.setWordId(wordId);
+        if (dao.update(entity) == 0) {
+            throw new BusinessException("敏感词不存在或已被删除");
+        }
+        reload();
+    }
+
+    private SensitiveWord validatedWord(String word, String level, String category) throws BusinessException {
         String value = word == null ? "" : word.trim();
         if (value.isEmpty()) {
             throw new BusinessException("请输入敏感词");
@@ -86,15 +112,11 @@ public class SensitiveWordService {
         if (!LEVELS.contains(lv)) {
             throw new BusinessException("敏感词等级不正确");
         }
-        if (dao.findByWord(value) != null) {
-            throw new BusinessException("该敏感词已存在");
-        }
         SensitiveWord entity = new SensitiveWord();
         entity.setWord(value);
         entity.setLevel(lv);
         entity.setCategory(category == null || category.trim().isEmpty() ? null : category.trim());
-        dao.insert(entity);
-        reload();
+        return entity;
     }
 
     public void delete(long wordId) {

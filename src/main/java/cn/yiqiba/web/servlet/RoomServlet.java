@@ -39,6 +39,13 @@ public class RoomServlet extends BaseServlet {
         try {
             if ("/detail".equals(action)) {
                 long roomId = longParam(req, "id");
+                // 封禁期间所有访客均只显示封禁说明；到期后 bannedInfo 会自动解除封禁。
+                cn.yiqiba.entity.Room bannedRoom = ServiceFactory.room().bannedInfo(roomId);
+                if (bannedRoom != null) {
+                    req.setAttribute("bannedRoom", bannedRoom);
+                    forward(req, resp, "room-banned");
+                    return;
+                }
                 Map<String, Object> room = ServiceFactory.room().detail(roomId, viewerId, user);
                 req.setAttribute("room", room);
                 req.setAttribute("members", ServiceFactory.room().listMembers(roomId));
@@ -51,6 +58,21 @@ public class RoomServlet extends BaseServlet {
             if ("/locker/download".equals(action)) {
                 Map<String, Object> file = ServiceFactory.room().downloadLocker(longParam(req, "id"));
                 resp.sendRedirect(req.getContextPath() + file.get("file_path"));
+                return;
+            }
+            if ("/edit".equals(action)) {
+                long editRoomId = longParam(req, "id");
+                Map<String, Object> editRoom = ServiceFactory.room().detail(editRoomId, viewerId, user);
+                boolean owner = user != null && editRoom.get("owner_id") != null
+                        && ((Number) editRoom.get("owner_id")).longValue() == user.getUserId();
+                String editStatus = String.valueOf(editRoom.get("status"));
+                if (!owner || (!"PENDING".equals(editStatus) && !"REJECTED".equals(editStatus))) {
+                    flashError(req, "只有待审核或已驳回的房间可以修改");
+                    redirect(req, resp, "/room/detail?id=" + editRoomId);
+                    return;
+                }
+                req.setAttribute("editRoom", editRoom);
+                forward(req, resp, "room-create");
                 return;
             }
             if ("/create".equals(action)) {
@@ -193,12 +215,16 @@ public class RoomServlet extends BaseServlet {
                 JsonUtil.ok(resp, "ok", online);
                 return;
             }
+            if ("/update".equals(action)) {
+                update(req, resp, user);
+                return;
+            }
             if ("/create".equals(action)) {
                 create(req, resp, user);
                 return;
             }
             if ("/report".equals(action)) {
-                ServiceFactory.report().report(user.getUserId(), "ROOM", longParam(req, "targetId"), param(req, "reason"));
+                ServiceFactory.report().report(user.getUserId(), "ROOM", longParam(req, "targetId"), param(req, "reason"), param(req, "category"));
                 JsonUtil.ok(resp, "举报已提交，我们会尽快处理");
                 return;
             }
@@ -402,10 +428,43 @@ public class RoomServlet extends BaseServlet {
                     param(req, "title"), param(req, "description"), param(req, "contentRef"),
                     param(req, "contentTitle"), intParam(req, "maxMembers", 30),
                     param(req, "startTime"), param(req, "endTime"));
-            flash(req, "房间已发布，现在就可以进房一起玩了");
+            String status = "APPROVED";
+            try {
+                Map<String, Object> created = ServiceFactory.room().detail(roomId, user.getUserId(), user);
+                status = String.valueOf(created.get("status"));
+            } catch (Exception ignored) {
+                // 查询失败不影响创建结果
+            }
+            flash(req, "APPROVED".equals(status)
+                    ? "房间已发布，现在就可以进房一起玩了"
+                    : "房间已提交审核，通过后其他用户才能加入");
             redirect(req, resp, "/room/detail?id=" + roomId);
         } catch (BusinessException e) {
             // 失败回到创建页并回显已填字段，不让用户重打一遍
+            req.setAttribute("errorMessage", e.getMessage());
+            forward(req, resp, "room-create");
+        }
+    }
+
+    private void update(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException, ServletException {
+        long roomId = 0L;
+        try {
+            roomId = longParam(req, "roomId");
+            ServiceFactory.room().update(roomId, user.getUserId(), param(req, "roomType"),
+                    param(req, "title"), param(req, "description"), param(req, "contentRef"),
+                    param(req, "contentTitle"), intParam(req, "maxMembers", 30),
+                    param(req, "startTime"), param(req, "endTime"));
+            flash(req, "房间已修改并重新提交审核，通过后其他用户才能加入");
+            redirect(req, resp, "/room/detail?id=" + roomId);
+        } catch (BusinessException e) {
+            if (roomId > 0) {
+                try {
+                    req.setAttribute("editRoom", ServiceFactory.room().detail(roomId, user.getUserId(), user));
+                } catch (Exception ignored) {
+                    // 房间已被删除时保持普通创建页
+                }
+            }
             req.setAttribute("errorMessage", e.getMessage());
             forward(req, resp, "room-create");
         }

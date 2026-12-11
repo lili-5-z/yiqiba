@@ -12,8 +12,7 @@ UPDATE `user`
 SET email = student_no
 WHERE student_no REGEXP '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$';
 
--- 取消审核员角色：原审核员降为普通用户，管理员仍为 ADMIN。
-UPDATE `user` SET role='USER' WHERE role='AUDITOR';
+-- 旧版本曾取消审核员角色；当前版本已恢复 AUDITOR，见 migrate_auditor_role.sql，这里不再降级。
 
 -- 旧字段不再参与业务，迁移完成后移除。
 ALTER TABLE `user` DROP COLUMN student_no, DROP COLUMN verify_status;

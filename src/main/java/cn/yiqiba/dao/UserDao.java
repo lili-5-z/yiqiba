@@ -20,6 +20,8 @@ public interface UserDao {
 
     int updateStatus(long userId, String status);
 
+    int updateRole(long userId, String role);
+
     int updatePassword(long userId, String passwordHash);
 
     int updateLastLogin(long userId);
@@ -30,9 +32,9 @@ public interface UserDao {
 
     List<Map<String, Object>> listAll();
 
-    List<Map<String, Object>> listAdmin(String keyword, String status, int offset, int limit);
+    List<Map<String, Object>> listAdmin(String keyword, String role, String status, int offset, int limit);
 
-    long countAdmin(String keyword, String status);
+    long countAdmin(String keyword, String role, String status);
 
     long countAdmins();
 

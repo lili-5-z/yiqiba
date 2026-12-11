@@ -129,6 +129,15 @@ public class PostDaoImpl extends BaseDao implements PostDao {
     }
 
     @Override
+    public List<Map<String, Object>> listForAudit() {
+        try {
+            return qr.query(SELECT + "ORDER BY p.post_id DESC", mapList());
+        } catch (Exception e) {
+            throw new RuntimeException("查询动态审核列表失败", e);
+        }
+    }
+
+    @Override
     public int audit(long postId, String status, String rejectReason) {
         try {
             return qr.update("UPDATE post SET status=?, reject_reason=?, audit_time=NOW() "

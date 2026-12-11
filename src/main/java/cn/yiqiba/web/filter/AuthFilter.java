@@ -87,15 +87,18 @@ public class AuthFilter implements Filter {
         user = fresh;
         session.setAttribute("loginUser", fresh);
 
-        if (path.startsWith("/admin") && !user.isAdmin()) {
-            if (isAjax(req)) {
-                resp.setStatus(403);
-                resp.setContentType("application/json;charset=UTF-8");
-                resp.getWriter().write("{\"code\":403,\"msg\":\"没有权限\"}");
-            } else {
-                resp.sendError(HttpServletResponse.SC_FORBIDDEN);
+        if (path.startsWith("/admin")) {
+            boolean denied = !user.isStaff() || (user.isAuditor() && isAdminOnly(path));
+            if (denied) {
+                if (isAjax(req)) {
+                    resp.setStatus(403);
+                    resp.setContentType("application/json;charset=UTF-8");
+                    resp.getWriter().write("{\"code\":403,\"msg\":\"没有权限\"}");
+                } else {
+                    resp.sendError(HttpServletResponse.SC_FORBIDDEN);
+                }
+                return;
             }
-            return;
         }
 
         chain.doFilter(request, response);
@@ -103,6 +106,20 @@ public class AuthFilter implements Filter {
 
     private boolean isStatic(String path) {
         return path.startsWith("/static/");
+    }
+
+    /** 审核员不能访问的系统管理路径（用户、日志、敏感词、公告、反馈、导出）。 */
+    private boolean isAdminOnly(String path) {
+        String[] prefixes = {
+                "/admin/users", "/admin/user/", "/admin/logs", "/admin/sensitive",
+                "/admin/notices", "/admin/notice", "/admin/feedback", "/admin/export"
+        };
+        for (String prefix : prefixes) {
+            if (path.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isAjax(HttpServletRequest req) {

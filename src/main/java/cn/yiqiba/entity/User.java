@@ -37,4 +37,10 @@ public class User {
     public void setCreateTime(Date createTime) { this.createTime = createTime; }
 
     public boolean isAdmin() { return "ADMIN".equals(role); }
+
+    /** 内容审核员：可进入后台处理内容、房间与举报，但不能管理系统用户。 */
+    public boolean isAuditor() { return "AUDITOR".equals(role); }
+
+    /** 后台工作人员：管理员或审核员。 */
+    public boolean isStaff() { return isAdmin() || isAuditor(); }
 }

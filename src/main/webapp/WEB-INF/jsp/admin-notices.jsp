@@ -7,31 +7,41 @@
 <c:set var="activeAdmin" value="notices"/>
 <%@ include file="common/admin-header.jspf" %>
 
-<div class="admin-grid-2">
+<div class="admin-grid-2 admin-notice-grid">
     <div class="card">
-        <h3 class="section-title" style="margin-top:0;">发布全体公告</h3>
-        <form method="post" action="${ctx}/admin/notices/publish" class="admin-toolbar" style="display:block;">
-            <div class="field"><label for="notice-content">公告内容</label><textarea class="input" id="notice-content" name="content" maxlength="500" rows="4" required placeholder="所有用户都能在消息中心看到"></textarea></div>
-            <div class="field"><label for="notice-link">跳转链接（可选）</label><input class="input" id="notice-link" name="link" maxlength="300" placeholder="/discover"></div>
-            <button class="btn btn-primary btn-sm" type="submit">发布公告</button>
+        <h3 class="section-title" style="margin-top:0;">发布新公告</h3>
+        <form method="post" action="${ctx}/admin/notices/publish" class="form-grid">
+            <div class="field"><label for="notice-title">标题</label><input class="input" id="notice-title" name="title" maxlength="100" required placeholder="请输入公告标题"></div>
+            <div class="field"><label for="notice-content">内容</label><textarea class="input" id="notice-content" name="content" maxlength="500" rows="6" required placeholder="所有用户都能在消息中心看到"></textarea></div>
+            <div class="field"><label for="notice-level">级别</label><select class="input" id="notice-level" name="level"><option value="INFO">通知</option><option value="WARNING">重要</option><option value="URGENT">紧急</option></select></div>
+            <button class="btn btn-primary btn-block" type="submit">发布公告</button>
         </form>
     </div>
-    <div class="admin-metric"><small>已发布公告</small><b class="num">${fn:length(notices)}</b><p class="muted">删除公告后，用户消息中心将不再显示该条全局公告。</p></div>
-</div>
 
-<h3 class="section-title">公告历史</h3>
-<div class="card">
-    <c:choose>
-        <c:when test="${empty notices}"><div class="admin-empty">暂无公告</div></c:when>
-        <c:otherwise>
-            <div class="table-wrap"><table class="data">
-                <thead><tr><th>ID</th><th>内容</th><th>跳转链接</th><th>发布时间</th><th>操作</th></tr></thead>
-                <tbody><c:forEach var="n" items="${notices}">
-                    <tr><td class="num">${n.notice_id}</td><td style="max-width:460px;white-space:normal;"><c:out value="${n.content}"/></td><td><c:out value="${empty n.link ? '—' : n.link}"/></td><td><fmt:formatDate value="${n.create_time}" pattern="yyyy-MM-dd HH:mm"/></td><td><form method="post" action="${ctx}/admin/notices/delete" data-confirm="确定删除这条公告吗？"><input type="hidden" name="id" value="${n.notice_id}"><button class="btn btn-danger btn-sm">删除</button></form></td></tr>
-                </c:forEach></tbody>
-            </table></div>
-        </c:otherwise>
-    </c:choose>
+    <div class="card">
+        <div class="card-title">
+            <h3>公告列表</h3>
+            <span class="badge badge-muted">共 ${fn:length(notices)} 条</span>
+        </div>
+        <c:choose>
+            <c:when test="${empty notices}"><div class="admin-empty">暂无公告</div></c:when>
+            <c:otherwise>
+                <div class="table-wrap"><table class="data">
+                    <thead><tr><th>ID</th><th>标题</th><th>级别</th><th>内容</th><th>发布时间</th><th>操作</th></tr></thead>
+                    <tbody><c:forEach var="n" items="${notices}">
+                        <tr>
+                            <td class="num">${n.notice_id}</td>
+                            <td><c:out value="${empty n.title ? '平台公告' : n.title}"/></td>
+                            <td><span class="badge ${n.level == 'URGENT' ? 'badge-danger' : (n.level == 'WARNING' ? 'badge-warning' : 'badge-muted')}">${n.level == 'URGENT' ? '紧急' : (n.level == 'WARNING' ? '重要' : '通知')}</span></td>
+                            <td style="max-width:300px;white-space:normal;"><c:out value="${n.content}"/></td>
+                            <td><fmt:formatDate value="${n.create_time}" pattern="yyyy-MM-dd HH:mm"/></td>
+                            <td><form method="post" action="${ctx}/admin/notices/delete" data-confirm="确定删除这条公告吗？"><input type="hidden" name="id" value="${n.notice_id}"><button class="btn btn-danger btn-sm">删除</button></form></td>
+                        </tr>
+                    </c:forEach></tbody>
+                </table></div>
+            </c:otherwise>
+        </c:choose>
+    </div>
 </div>
 
 <%@ include file="common/admin-foot.jspf" %>

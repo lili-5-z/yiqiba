@@ -90,6 +90,9 @@
             </button>
             <span class="post-comment-count">💬 ${fn:length(comments)}</span>
 
+            <c:if test="${not empty sessionScope.loginUser and sessionScope.loginUser.userId != post.user_id}">
+                <button class="btn btn-ghost btn-sm" type="button" id="post-report" data-post-id="${post.post_id}">举报</button>
+            </c:if>
             <c:if test="${not empty sessionScope.loginUser and sessionScope.loginUser.userId == post.user_id}">
                 <div class="detail-owner-acts">
                     <a class="btn btn-ghost btn-sm" href="${ctx}/discover?action=edit&id=${post.post_id}">编辑</a>
@@ -114,7 +117,7 @@
                 <div class="comment-list" id="commentList">
                     <c:forEach var="cm" items="${comments}">
                         <c:set var="canDelete" value="${isPostAuthor or isAdmin or (not empty sessionScope.loginUser and sessionScope.loginUser.userId == cm.user_id)}"/>
-                        <div class="comment-item ${cm.pinned ? 'pinned' : ''}" data-comment-id="${cm.comment_id}">
+                        <div class="comment-item ${cm.pinned ? 'pinned' : ''}" id="comment-${cm.comment_id}" data-comment-id="${cm.comment_id}">
                             <a class="comment-avatar" href="${ctx}/space?id=${cm.user_id}">
                                 <c:choose>
                                     <c:when test="${not empty cm.author_avatar}">
@@ -284,14 +287,15 @@
             if (report) {
                 window.YQBComposer.prompt({
                     title: '举报评论',
-                    hint: '请说明这条评论的问题，管理员会尽快处理。',
-                    placeholder: '例如：人身攻击、广告引流、不友善内容',
+                    hint: '请选择举报标签，并说明这条评论的问题。',
+                    categories: ['色情低俗', '垃圾广告', '人身攻击', '违法违规', '侵权抄袭', '其他'],
+                    placeholder: '请填写具体描述',
                     confirmText: '提交举报',
                     maxLength: 200
-                }).then(function (reason) {
-                    if (!reason) { return; }
+                }).then(function (data) {
+                    if (!data) { return; }
                     window.YQB.post('/discover', {
-                        action: 'comment/report', commentId: commentId, reason: reason
+                        action: 'comment/report', commentId: commentId, category: data.category, reason: data.reason
                     }).then(function (res) {
                         window.YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
                     });
@@ -299,6 +303,28 @@
             }
         });
     })();
+
+    // 举报动态
+    var postReportBtn = document.getElementById('post-report');
+    if (postReportBtn) {
+        postReportBtn.addEventListener('click', function () {
+            window.YQBComposer.prompt({
+                title: '举报动态',
+                hint: '请选择举报标签，并说明这条动态的问题。',
+                categories: ['色情低俗', '垃圾广告', '人身攻击', '违法违规', '侵权抄袭', '其他'],
+                placeholder: '请填写具体描述',
+                confirmText: '提交举报',
+                maxLength: 200
+            }).then(function (data) {
+                if (!data) { return; }
+                window.YQB.post('/discover', {
+                    action: 'post/report', postId: postReportBtn.getAttribute('data-post-id'), category: data.category, reason: data.reason
+                }).then(function (res) {
+                    window.YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
+                });
+            });
+        });
+    }
 
     // 作者删除自己的动态
     var deleteBtn = document.getElementById('post-delete');

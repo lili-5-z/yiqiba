@@ -9,6 +9,7 @@ import cn.yiqiba.entity.SpaceProfile;
 import cn.yiqiba.entity.SpaceProject;
 
 import java.util.List;
+import java.util.Map;
 
 /** 我的空间数据访问。 */
 public interface SpaceDao {
@@ -18,6 +19,10 @@ public interface SpaceDao {
     void saveWelcome(long userId, String welcome);
 
     void saveBackground(long userId, boolean box, String url);
+
+    Map<String, String> pageBackground(long userId, String pageKey);
+
+    void savePageBackground(long userId, String pageKey, boolean box, String url);
 
     void saveMusic(long userId, String url, String title);
 

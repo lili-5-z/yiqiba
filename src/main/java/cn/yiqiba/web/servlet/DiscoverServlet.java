@@ -230,6 +230,24 @@ public class DiscoverServlet extends BaseServlet {
             }
             return;
         }
+        if ("post/report".equals(action)) {
+            try {
+                Post target = ServiceFactory.post().find(longParam(req, "postId"));
+                if (target == null) {
+                    JsonUtil.fail(resp, "动态不存在或已被删除");
+                    return;
+                }
+                String reason = param(req, "reason");
+                if (reason == null || reason.trim().isEmpty()) {
+                    reason = "动态内容不合适";
+                }
+                ServiceFactory.report().report(user.getUserId(), "POST", target.getPostId(), reason, param(req, "category"));
+                JsonUtil.ok(resp, "举报已提交，管理员会尽快处理");
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
         if ("comment/report".equals(action)) {
             try {
                 long commentId = longParam(req, "commentId");
@@ -242,7 +260,7 @@ public class DiscoverServlet extends BaseServlet {
                 if (reason == null || reason.trim().isEmpty()) {
                     reason = "评论内容不合适";
                 }
-                ServiceFactory.report().report(user.getUserId(), "COMMENT", commentId, reason);
+                ServiceFactory.report().report(user.getUserId(), "COMMENT", commentId, reason, param(req, "category"));
                 JsonUtil.ok(resp, "举报已提交，管理员会尽快处理");
             } catch (BusinessException e) {
                 JsonUtil.fail(resp, e.getMessage());
@@ -441,7 +459,8 @@ public class DiscoverServlet extends BaseServlet {
         boolean owner = user != null && post != null && post.getUserId() != null
                 && post.getUserId().longValue() == user.getUserId();
         if (post == null || post.getAttachmentUrl() == null || post.getAttachmentUrl().isEmpty()
-                || (!"APPROVED".equals(post.getStatus()) && !owner)) {
+                || (!"APPROVED".equals(post.getStatus()) && !owner
+                    && (user == null || !user.isStaff()))) {
             resp.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
@@ -474,7 +493,7 @@ public class DiscoverServlet extends BaseServlet {
         Post post = ServiceFactory.post().find(postId);
         boolean owner = user != null && post != null && post.getUserId() != null
                 && post.getUserId().longValue() == user.getUserId();
-        boolean admin = user != null && user.isAdmin();
+        boolean admin = user != null && user.isStaff();
         if (post == null || (!"APPROVED".equals(post.getStatus()) && !owner && !admin)) {
             resp.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;

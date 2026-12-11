@@ -3,11 +3,10 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="adminPageTitle" value="反馈管理"/>
-<c:set var="adminPageSub" value="查看与处理用户反馈"/>
+<c:set var="adminPageSub" value="显示最近 100 条反馈，待处理反馈优先"/>
 <c:set var="activeAdmin" value="feedback"/>
 <%@ include file="common/admin-header.jspf" %>
 
-<div class="section-head"><div><h2>用户反馈</h2><div class="sub">显示最近 100 条反馈，待处理反馈优先</div></div></div>
 <div class="card">
     <c:choose>
         <c:when test="${empty feedbacks}"><div class="admin-empty">暂无用户反馈</div></c:when>

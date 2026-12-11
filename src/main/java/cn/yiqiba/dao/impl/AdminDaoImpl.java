@@ -12,28 +12,28 @@ public class AdminDaoImpl extends BaseDao implements AdminDao {
     @Override
     public List<Map<String, Object>> dailyUsers(int days) {
         return daily("SELECT DATE(create_time) day, COUNT(*) count FROM `user` "
-                + "WHERE username<>'__deleted_user__' AND create_time>=DATE_SUB(CURDATE(), INTERVAL " + days + " DAY) "
+                + "WHERE username<>'__deleted_user__' AND create_time>=DATE_SUB(CURDATE(), INTERVAL " + (days - 1) + " DAY) "
                 + "GROUP BY DATE(create_time) ORDER BY day");
     }
 
     @Override
     public List<Map<String, Object>> dailyRooms(int days) {
         return daily("SELECT DATE(create_time) day, COUNT(*) count FROM room "
-                + "WHERE create_time>=DATE_SUB(CURDATE(), INTERVAL " + days + " DAY) "
+                + "WHERE create_time>=DATE_SUB(CURDATE(), INTERVAL " + (days - 1) + " DAY) "
                 + "GROUP BY DATE(create_time) ORDER BY day");
     }
 
     @Override
     public List<Map<String, Object>> dailyPosts(int days) {
         return daily("SELECT DATE(create_time) day, COUNT(*) count FROM post "
-                + "WHERE create_time>=DATE_SUB(CURDATE(), INTERVAL " + days + " DAY) "
+                + "WHERE create_time>=DATE_SUB(CURDATE(), INTERVAL " + (days - 1) + " DAY) "
                 + "GROUP BY DATE(create_time) ORDER BY day");
     }
 
     @Override
     public List<Map<String, Object>> dailyFocusMinutes(int days) {
         return daily("SELECT DATE(start_time) day, COALESCE(SUM(duration),0) count FROM focus_record "
-                + "WHERE duration IS NOT NULL AND start_time>=DATE_SUB(CURDATE(), INTERVAL " + days + " DAY) "
+                + "WHERE duration IS NOT NULL AND start_time>=DATE_SUB(CURDATE(), INTERVAL " + (days - 1) + " DAY) "
                 + "GROUP BY DATE(start_time) ORDER BY day");
     }
 
@@ -58,11 +58,20 @@ public class AdminDaoImpl extends BaseDao implements AdminDao {
     @Override
     public long activeUsers(int days) {
         try {
-            Long n = qr.query("SELECT COUNT(DISTINCT user_id) FROM `user` WHERE last_login>=DATE_SUB(NOW(), INTERVAL " + days + " DAY)",
+            Long n = qr.query("SELECT COUNT(DISTINCT user_id) FROM `user` WHERE last_login>=DATE_SUB(NOW(), INTERVAL " + (days - 1) + " DAY)",
                     new ScalarHandler<Long>());
             return n == null ? 0L : n;
         } catch (Exception e) {
             throw new RuntimeException("统计活跃用户失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> roomTypeStats() {
+        try {
+            return qr.query("SELECT room_type, COUNT(*) count FROM room GROUP BY room_type ORDER BY count DESC", mapList());
+        } catch (Exception e) {
+            throw new RuntimeException("统计房间类型失败", e);
         }
     }
 

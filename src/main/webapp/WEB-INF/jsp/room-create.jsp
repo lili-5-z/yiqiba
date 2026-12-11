@@ -2,26 +2,37 @@
 <%@ taglib prefix="c" uri="http://java.sun.com/jsp/jstl/core" %>
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
-<c:set var="pageTitle" value="创建房间 · 一起吧"/>
+<c:set var="pageTitle" value="${empty editRoom ? '创建房间' : '编辑房间'} · 一起吧"/>
 <c:set var="activeNav" value="rooms"/>
-<c:set var="initType" value="${not empty param.roomType ? param.roomType : (not empty param.type ? param.type : 'FOCUS')}"/>
+<c:set var="initType" value="${not empty editRoom ? editRoom.room_type : (not empty param.roomType ? param.roomType : (not empty param.type ? param.type : 'FOCUS'))}"/>
 <%@ include file="common/header.jspf" %>
+<c:set var="formAction" value="${ctx}/room/create"/>
+<c:if test="${not empty editRoom}"><c:set var="formAction" value="${ctx}/room/update"/></c:if>
+<c:set var="startValue" value="${param.startTime}"/>
+<c:set var="endValue" value="${param.endTime}"/>
+<c:if test="${empty startValue && not empty editRoom}"><c:set var="startValue"><fmt:formatDate value="${editRoom.start_time}" pattern="yyyy-MM-dd'T'HH:mm"/></c:set></c:if>
+<c:if test="${empty endValue && not empty editRoom}"><c:set var="endValue"><fmt:formatDate value="${editRoom.end_time}" pattern="yyyy-MM-dd'T'HH:mm"/></c:set></c:if>
 
 <div class="page page-narrow">
     <div class="section-head">
         <div>
-            <h2 id="createTitle">＋ 创建房间</h2>
-            <div class="sub" id="createDesc">创建后立即发布，房主可直接开播；遇到违规可由管理员在举报处理中封禁。</div>
+            <h2 id="createTitle">${empty editRoom ? '＋ 创建房间' : '✎ 编辑房间'}</h2>
+            <div class="sub" id="createDesc">${empty editRoom ? '创建后即可发布；房间信息命中风控词时会进入人工审核。' : '修改后会重新提交审核，通过后其他用户才能加入。'}</div>
         </div>
         <a class="btn btn-ghost btn-sm" href="${ctx}/room/list">返回列表</a>
     </div>
+
+    <c:if test="${not empty editRoom.reject_reason}">
+        <div class="flash err">驳回理由：<c:out value="${editRoom.reject_reason}"/></div>
+    </c:if>
 
     <c:if test="${not empty errorMessage}">
         <div class="flash err">${errorMessage}</div>
     </c:if>
 
     <div class="card">
-        <form class="form-grid" method="post" action="${ctx}/room/create">
+        <form class="form-grid" method="post" action="${formAction}">
+            <c:if test="${not empty editRoom}"><input type="hidden" name="roomId" value="${editRoom.room_id}"></c:if>
             <div class="form-row">
                 <div class="field">
                     <label for="roomType">房间类型</label>
@@ -35,40 +46,46 @@
                 </div>
                 <div class="field">
                     <label for="maxMembers">人数上限（2-200）</label>
-                    <input class="input" id="maxMembers" type="number" name="maxMembers" value="${not empty param.maxMembers ? param.maxMembers : 30}" min="2" max="200" required>
+                    <input class="input" id="maxMembers" type="number" name="maxMembers"
+                           value="${not empty param.maxMembers ? param.maxMembers : (not empty editRoom ? editRoom.max_members : 30)}" min="2" max="200" required>
                 </div>
             </div>
             <div class="field">
                 <label for="title">房间名称</label>
-                <input class="input" id="title" name="title" maxlength="100" value="${param.title}" placeholder="例如：考研英语 · 安静禁聊自习室" required>
+                <input class="input" id="title" name="title" maxlength="100"
+                       value="${not empty param.title ? param.title : (not empty editRoom ? editRoom.title : '')}"
+                       placeholder="例如：考研英语 · 安静禁聊自习室" required>
             </div>
             <div class="field">
                 <label for="description">房间简介</label>
                 <textarea class="input" id="description" name="description" maxlength="300" style="min-height:90px;"
-                          placeholder="说说这间房的节奏和规则，让同伴知道是否适合自己">${param.description}</textarea>
+                          placeholder="说说这间房的节奏和规则，让同伴知道是否适合自己">${not empty param.description ? param.description : (not empty editRoom ? editRoom.description : '')}</textarea>
             </div>
             <div class="form-row">
                 <div class="field">
                     <label for="startTime">开始时间</label>
-                    <input class="input" id="startTime" type="datetime-local" name="startTime" required>
+                    <input class="input" id="startTime" type="datetime-local" name="startTime" value="${startValue}" required>
                 </div>
                 <div class="field">
                     <label for="endTime">结束时间</label>
-                    <input class="input" id="endTime" type="datetime-local" name="endTime" required>
+                    <input class="input" id="endTime" type="datetime-local" name="endTime" value="${endValue}" required>
                 </div>
             </div>
 
             <div class="field" id="contentFields">
                 <label id="contentTitleLabel" for="contentTitle">当前内容名称（选填）</label>
-                <input class="input" id="contentTitle" name="contentTitle" maxlength="100" value="${param.contentTitle}" placeholder="例如：海上钢琴师 / 人类简史">
+                <input class="input" id="contentTitle" name="contentTitle" maxlength="100"
+                       value="${not empty param.contentTitle ? param.contentTitle : (not empty editRoom ? editRoom.content_title : '')}"
+                       placeholder="例如：海上钢琴师 / 人类简史">
                 <div class="hint" id="contentHint"></div>
-                <input class="input mt-10" id="contentRef" name="contentRef" maxlength="300" value="${param.contentRef}"
+                <input class="input mt-10" id="contentRef" name="contentRef" maxlength="300"
+                       value="${not empty param.contentRef ? param.contentRef : (not empty editRoom ? editRoom.content_ref : '')}"
                        placeholder="">
             </div>
             <div class="hint hidden" id="noContentHint"></div>
 
             <div class="form-actions">
-                <button class="btn btn-primary" type="submit">发布房间</button>
+                <button class="btn btn-primary" type="submit">${empty editRoom ? '发布房间' : '保存并重新提交审核'}</button>
                 <a class="btn btn-ghost" href="${ctx}/room/list">取消</a>
             </div>
         </form>
@@ -87,6 +104,7 @@
         var contentHint = document.getElementById('contentHint');
         var contentRef = document.getElementById('contentRef');
         var form = contentRef.form;
+        var EDIT_MODE = ${not empty editRoom ? 'true' : 'false'};
 
         // 每种房型自己的标题、说明、字段文案与提示，切换时同步改
         var CONFIG = {
@@ -98,7 +116,7 @@
             },
             MUSIC: {
                 title: '＋ 创建一起听歌房',
-                desc: '唱片机房：创建后立即发布，房主放歌大家同步听，成员点歌投票。',
+                desc: '唱片机房：房主放歌大家同步听，成员点歌投票。',
                 content: true,
                 titleLabel: '首播歌曲名（选填）',
                 titlePlaceholder: '例如：晴天 / 海底',
@@ -109,7 +127,7 @@
             },
             VIDEO: {
                 title: '＋ 创建一起观影房',
-                desc: '影院房：创建后立即发布，大屏共享播放器，弹幕一起吐槽剧情。',
+                desc: '影院房：大屏共享播放器，弹幕一起吐槽剧情。',
                 content: true,
                 titleLabel: '影片名（选填）',
                 titlePlaceholder: '例如：海上钢琴师',
@@ -134,12 +152,12 @@
         function applyType(type) {
             var cfg = CONFIG[type] || CONFIG.FOCUS;
             titleEl.textContent = cfg.title;
-            descEl.textContent = cfg.desc + '遇到违规可由管理员在举报处理中封禁。';
+            descEl.textContent = cfg.desc + '命中风控词时会进入人工审核。';
             contentFields.classList.toggle('hidden', !cfg.content);
             noContentHint.classList.toggle('hidden', cfg.content);
             noContentHint.innerHTML = cfg.content ? '' : cfg.noContent;
             if (!cfg.content) {
-                contentRef.value = '';   // 不提交无意义的字段
+                if (!EDIT_MODE) { contentRef.value = ''; }   // 新建时清掉无意义字段；编辑时保留原值
                 return;
             }
             contentTitleLabel.textContent = cfg.titleLabel;

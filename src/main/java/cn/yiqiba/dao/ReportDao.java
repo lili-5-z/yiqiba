@@ -10,7 +10,11 @@ public interface ReportDao {
 
     List<Map<String, Object>> listAll();
 
-    int handle(long reportId, String status);
+    Map<String, Object> findById(long reportId);
+
+    Map<String, Object> stats();
+
+    int handle(long reportId, String status, String note, Long handlerId);
 
     int countPending();
 }

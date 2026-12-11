@@ -9,7 +9,11 @@ public interface SensitiveWordDao {
 
     SensitiveWord findByWord(String word);
 
+    SensitiveWord findById(long wordId);
+
     long insert(SensitiveWord word);
+
+    int update(SensitiveWord word);
 
     int delete(long wordId);
 

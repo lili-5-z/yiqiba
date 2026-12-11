@@ -7,20 +7,23 @@
 <c:set var="activeAdmin" value="users"/>
 <%@ include file="common/admin-header.jspf" %>
 
-<div class="admin-toolbar">
-    <div><h2 style="margin:0;">用户列表</h2><div class="sub">共 ${total} 个账号</div></div>
-    <a class="btn btn-primary btn-sm" href="${ctx}/admin/export">导出用户 CSV</a>
-</div>
-
 <div class="card" style="margin-bottom:16px;">
-    <form method="get" action="${ctx}/admin/users" class="admin-toolbar" style="margin:0;">
-        <input class="input" name="keyword" value="${fn:escapeXml(filterKeyword)}" placeholder="账号 / 昵称 / 邮箱" style="width:240px;">
-        <select class="input" name="status">
+    <form method="get" action="${ctx}/admin/users" class="admin-filter-form admin-user-filter">
+        <span class="badge badge-muted" style="flex:none;">共 ${total} 个账号</span>
+        <input class="input" name="keyword" value="${fn:escapeXml(filterKeyword)}" placeholder="账号 / 昵称 / 邮箱">
+        <select class="input" name="role" aria-label="用户角色">
+            <option value="">全部角色</option>
+            <option value="USER" ${filterRole == 'USER' ? 'selected' : ''}>普通用户</option>
+            <option value="AUDITOR" ${filterRole == 'AUDITOR' ? 'selected' : ''}>审核员</option>
+            <option value="ADMIN" ${filterRole == 'ADMIN' ? 'selected' : ''}>管理员</option>
+        </select>
+        <select class="input" name="status" aria-label="用户状态">
             <option value="">全部状态</option>
             <option value="ENABLED" ${filterStatus == 'ENABLED' ? 'selected' : ''}>正常</option>
             <option value="DISABLED" ${filterStatus == 'DISABLED' ? 'selected' : ''}>已禁用</option>
         </select>
-        <button class="btn btn-secondary btn-sm">查询</button>
+        <button class="btn btn-secondary btn-sm">筛选</button>
+        <a class="btn btn-primary btn-sm" href="${ctx}/admin/export">导出用户 CSV</a>
     </form>
 </div>
 
@@ -38,13 +41,22 @@
                             <td>${u.username}</td>
                             <td><c:out value="${u.nickname}"/></td>
                             <td><c:out value="${empty u.email ? '—' : u.email}"/></td>
-                            <td><span class="badge ${u.role == 'ADMIN' ? 'badge-danger' : 'badge-muted'}">${u.role == 'ADMIN' ? '管理员' : '普通用户'}</span></td>
+                            <td><span class="badge ${u.role == 'ADMIN' ? 'badge-danger' : (u.role == 'AUDITOR' ? 'badge-warning' : 'badge-muted')}">${u.role == 'ADMIN' ? '管理员' : (u.role == 'AUDITOR' ? '审核员' : '普通用户')}</span></td>
                             <td><span class="admin-status"><i class="admin-status-dot ${u.status == 'ENABLED' ? 'on' : 'off'}"></i>${u.status == 'ENABLED' ? '正常' : '已禁用'}</span></td>
                             <td><fmt:formatDate value="${u.create_time}" pattern="yyyy-MM-dd HH:mm"/></td>
                             <td><c:choose><c:when test="${not empty u.last_login}"><fmt:formatDate value="${u.last_login}" pattern="yyyy-MM-dd HH:mm"/></c:when><c:otherwise>—</c:otherwise></c:choose></td>
                             <td>
                                 <c:if test="${u.user_id != sessionScope.loginUser.userId}">
                                     <div class="admin-actions">
+                                        <form method="post" action="${ctx}/admin/user/role" class="flex gap-6">
+                                            <input type="hidden" name="id" value="${u.user_id}">
+                                            <select class="input btn-sm" name="role" style="width:96px;padding:5px 8px;">
+                                                <option value="USER" ${u.role == 'USER' ? 'selected' : ''}>普通用户</option>
+                                                <option value="AUDITOR" ${u.role == 'AUDITOR' ? 'selected' : ''}>审核员</option>
+                                                <option value="ADMIN" ${u.role == 'ADMIN' ? 'selected' : ''}>管理员</option>
+                                            </select>
+                                            <button class="btn btn-ghost btn-sm">改角色</button>
+                                        </form>
                                         <form method="post" action="${ctx}/admin/user/status">
                                             <input type="hidden" name="id" value="${u.user_id}">
                                             <input type="hidden" name="status" value="${u.status == 'ENABLED' ? 'DISABLED' : 'ENABLED'}">
@@ -68,9 +80,9 @@
         </table>
     </div>
     <div class="admin-pagination">
-        <c:if test="${page > 1}"><a class="btn btn-ghost btn-sm" href="${ctx}/admin/users?page=${page - 1}&keyword=${fn:escapeXml(filterKeyword)}&status=${filterStatus}">上一页</a></c:if>
+        <c:if test="${page > 1}"><a class="btn btn-ghost btn-sm" href="${ctx}/admin/users?page=${page - 1}&keyword=${fn:escapeXml(filterKeyword)}&role=${filterRole}&status=${filterStatus}">上一页</a></c:if>
         <span class="muted">第 ${page} / ${pages} 页</span>
-        <c:if test="${page < pages}"><a class="btn btn-ghost btn-sm" href="${ctx}/admin/users?page=${page + 1}&keyword=${fn:escapeXml(filterKeyword)}&status=${filterStatus}">下一页</a></c:if>
+        <c:if test="${page < pages}"><a class="btn btn-ghost btn-sm" href="${ctx}/admin/users?page=${page + 1}&keyword=${fn:escapeXml(filterKeyword)}&role=${filterRole}&status=${filterStatus}">下一页</a></c:if>
     </div>
 </div>
 

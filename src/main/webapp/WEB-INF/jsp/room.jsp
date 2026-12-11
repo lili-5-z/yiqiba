@@ -9,7 +9,16 @@
 <c:set var="isAdmin" value="${not empty sessionScope.loginUser && sessionScope.loginUser.role == 'ADMIN'}"/>
 <%@ include file="common/header.jspf" %>
 
-<div class="page" data-room-id="${room.room_id}">
+<div class="page room-page" data-room-id="${room.room_id}">
+    <c:if test="${room.status == 'REJECTED' && not empty room.reject_reason}">
+        <div class="flash err">驳回理由：<c:out value="${room.reject_reason}"/></div>
+    </c:if>
+    <c:if test="${isOwner && (room.status == 'REJECTED' || room.status == 'PENDING')}">
+        <div class="flash">
+            房间${room.status == 'PENDING' ? '正在审核中' : '已被驳回'}，审核通过后其他用户才能加入。
+            <a class="link" href="${ctx}/room/edit?id=${room.room_id}">${room.status == 'REJECTED' ? '编辑并重新提交' : '修改后重新提交'}</a>
+        </div>
+    </c:if>
     <c:choose>
         <%-- ==================== 专注自习房 ==================== --%>
         <c:when test="${room.room_type == 'FOCUS'}">
@@ -40,7 +49,7 @@
                         </div>
                     </div>
 
-                    <div class="card tight">
+                    <div class="card tight members-card">
                         <div class="card-title">
                             <h3>👥 房间成员</h3>
                             <span class="room-member-stats">
@@ -162,13 +171,13 @@
                                     <input class="input pomo-plan-input" id="pomoMinutes" type="number"
                                            min="1" max="180" step="1" value="25" inputmode="numeric"
                                            aria-label="本轮专注分钟数">
-                                    <span class="pomo-plan-unit">分钟</span>
-                                </div>
-                                <div class="pomo-presets">
-                                    <button type="button" class="pomo-preset" data-pomo-preset="15">15</button>
-                                    <button type="button" class="pomo-preset" data-pomo-preset="25">25</button>
-                                    <button type="button" class="pomo-preset" data-pomo-preset="45">45</button>
-                                    <button type="button" class="pomo-preset" data-pomo-preset="60">60</button>
+                                    <select class="input pomo-plan-select" id="pomoPreset" aria-label="常用时长">
+                                        <option value="15">15 分钟</option>
+                                        <option value="25">25 分钟</option>
+                                        <option value="45">45 分钟</option>
+                                        <option value="60">60 分钟</option>
+                                        <option value="">自定义</option>
+                                    </select>
                                 </div>
                             </div>
                             <div class="pomo-actions">
@@ -236,16 +245,6 @@
                     </div>
 
                     <div class="card tight">
-                        <div class="card-title"><h3>🧭 房间公约</h3></div>
-                        <p class="small muted">
-                            1. 保持安静，不发布与学习无关的内容；<br>
-                            2. 尊重他人节奏，不催促不嘲讽；<br>
-                            3. 白板共写，请勿涂改他人重要内容；<br>
-                            4. 遇到问题可举报，由管理员处理。
-                        </p>
-                    </div>
-
-                    <div class="card tight">
                         <div class="form-actions" style="flex-direction:column;align-items:stretch;">
                             <c:choose>
                                 <c:when test="${empty sessionScope.loginUser}">
@@ -304,9 +303,7 @@
                             <div class="meta-box"><small>开始时间</small><b><fmt:formatDate value="${room.start_time}" pattern="MM-dd HH:mm"/></b></div>
                             <div class="meta-box"><small>结束时间</small><b><fmt:formatDate value="${room.end_time}" pattern="MM-dd HH:mm"/></b></div>
                         </div>
-                        <c:if test="${room.status == 'REJECTED' && not empty room.reject_reason}">
-                            <div class="form-error mt-16">驳回理由：<c:out value="${room.reject_reason}"/></div>
-                        </c:if>
+                        </div>
                     </div>
 
                     <div class="card">
@@ -397,15 +394,6 @@
                             </c:otherwise>
                         </c:choose>
                     </div>
-                    <div class="card tight">
-                        <div class="card-title"><h3>🧭 房间公约</h3></div>
-                        <p class="small muted">
-                            1. 语音交流请保持礼貌，不打断他人；<br>
-                            2. 不发布与房间主题无关的内容；<br>
-                            3. 尊重他人隐私，不录音不外传；<br>
-                            4. 遇到问题可举报，由管理员处理。
-                        </p>
-                    </div>
                 </aside>
             </div>
         </c:when>
@@ -468,10 +456,6 @@
                                         </a>
                                     </c:forEach>
                                 </div>
-                            </div>
-                            <div>
-                                <div class="tt-sub">房间公约</div>
-                                <p class="small muted">1. 默认自由阅读，各读各的；<br>2. 房主开启同步阅读后请尽量跟上带读节奏；<br>3. 遇到问题可举报，由管理员处理。</p>
                             </div>
                         </div>
                     </div>
@@ -656,10 +640,6 @@
                                     </c:forEach>
                                 </div>
                             </div>
-                            <div>
-                                <div class="tt-sub">房间公约</div>
-                                <p class="small muted">1. 不发布与房间主题无关的内容；<br>2. 尊重他人节奏，不催促不嘲讽；<br>3. 遇到问题可举报，由管理员处理。</p>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -811,10 +791,18 @@
             });
         });
         bind('reportBtn', function () {
-            var reason = window.prompt('请填写举报原因（如广告、骚扰、违规内容）');
-            if (!reason) { return; }
-            YQB.post('/room/report', { targetId: ctxRoomId, reason: reason }).then(function (res) {
-                YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
+            YQBComposer.prompt({
+                title: '举报房间',
+                hint: '请选择举报标签，并填写具体描述。',
+                categories: ['色情低俗', '垃圾广告', '人身攻击', '违法违规', '侵权抄袭', '其他'],
+                placeholder: '请填写具体描述',
+                confirmText: '提交举报',
+                maxLength: 200
+            }).then(function (data) {
+                if (!data) { return; }
+                YQB.post('/room/report', { targetId: ctxRoomId, category: data.category, reason: data.reason }).then(function (res) {
+                    YQB.toast(res.msg, res.code === 0 ? 'ok' : 'err');
+                });
             });
         });
 
@@ -834,6 +822,7 @@
             var pauseBtn = document.getElementById('pomoPauseBtn');
             var endBtn = document.getElementById('pomoEndBtn');
             var minutesInput = document.getElementById('pomoMinutes');
+            var presetSelect = document.getElementById('pomoPreset');
             var planText = document.getElementById('pomoPlanText');
 
             function clampPlan(value) {
@@ -863,7 +852,7 @@
             function setPlan(value) {
                 planMinutes = clampPlan(value);
                 if (minutesInput) { minutesInput.value = planMinutes; }
-                syncPlanText();
+                if (presetSelect) { presetSelect.value = String(planMinutes); }                syncPlanText();
                 if (startEpoch === 0) {
                     remain = planMinutes * 60;
                     renderPomo();
@@ -879,7 +868,7 @@
                 if (pauseBtn) { pauseBtn.disabled = !value; }
                 if (endBtn) { endBtn.disabled = !value && startEpoch === 0; }
                 if (minutesInput) { minutesInput.disabled = locked; }
-                document.querySelectorAll('[data-pomo-preset]').forEach(function (btn) { btn.disabled = locked; });
+                if (presetSelect) { presetSelect.disabled = locked; }
                 if (value && !timer) {
                     timer = setInterval(function () {
                         remain -= 1;
@@ -924,7 +913,7 @@
                 if (pauseBtn) { pauseBtn.disabled = true; }
                 if (endBtn) { endBtn.disabled = true; }
                 if (minutesInput) { minutesInput.disabled = true; }
-                document.querySelectorAll('[data-pomo-preset]').forEach(function (btn) { btn.disabled = true; });
+                if (presetSelect) { presetSelect.disabled = true; }
             }
 
             if (minutesInput) {
@@ -934,13 +923,13 @@
                     savePlan(planMinutes);
                 });
             }
-            document.querySelectorAll('[data-pomo-preset]').forEach(function (btn) {
-                btn.addEventListener('click', function () {
-                    if (running || startEpoch > 0) { return; }
-                    setPlan(btn.getAttribute('data-pomo-preset'));
+            if (presetSelect) {
+                presetSelect.addEventListener('change', function () {
+                    if (running || startEpoch > 0 || !presetSelect.value) { return; }
+                    setPlan(presetSelect.value);
                     savePlan(planMinutes);
                 });
-            });
+            }
 
             bind('pomoStartBtn', function () {
                 if (startEpoch === 0) {
@@ -2490,9 +2479,26 @@
                 listEl.scrollTop = listEl.scrollHeight;
             }
 
+            // 自己刚发出的弹幕：本地已经飘过一次，WS 回推时不重复显示
+            var selfEcho = {};
+
+            function markSelf(text) {
+                var now = Date.now();
+                for (var key in selfEcho) {
+                    if (selfEcho[key] < now) { delete selfEcho[key]; }
+                }
+                selfEcho[text] = now + 5000;
+            }
+
             // WS 聊天帧入口（initSyncPlayer 的 onmessage 调用）
             window.__danmakuPush = function (frame) {
-                floatItem(frame.content, String(frame.userId) === String(me));
+                var own = String(frame.userId) === String(me);
+                if (own && selfEcho[frame.content] && selfEcho[frame.content] > Date.now()) {
+                    delete selfEcho[frame.content];
+                    appendToList(frame);
+                    return;
+                }
+                floatItem(frame.content, own);
                 appendToList(frame);
             };
 
@@ -2503,6 +2509,7 @@
                 YQB.post('/room/chat/send', { roomId: ctxRoomId, content: text }).then(function (res) {
                     if (res.code !== 0) { YQB.toast(res.msg, 'err'); return; }
                     input.value = '';
+                    markSelf(text);
                     floatItem(text, true);
                 });
             }
@@ -2528,6 +2535,7 @@
                     YQB.post('/room/chat/send', { roomId: ctxRoomId, content: btn.getAttribute('data-text') })
                         .then(function (res) {
                             if (res.code !== 0) { YQB.toast(res.msg, 'err'); return; }
+                            markSelf(btn.getAttribute('data-text'));
                             floatItem(btn.getAttribute('data-text'), true);
                         });
                 });

@@ -79,7 +79,7 @@ public class SpaceServlet extends BaseServlet {
         req.setAttribute("profile", profile);
         req.setAttribute("welcome", profile == null ? null : profile.getWelcome());
         req.setAttribute("music", profile == null || profile.getMusicUrl() == null ? null : profile);
-        req.setAttribute("bg", profile);
+        req.setAttribute("bg", ServiceFactory.space().pageBackground(ownerId, pageKey(page)));
         req.setAttribute("currentUser", loginUser);
 
         if (isOwner) {
@@ -181,9 +181,9 @@ public class SpaceServlet extends BaseServlet {
                     return;
                 case "uploadBg": {
                     boolean box = "box".equals(param(req, "target"));
-                    SpaceProfile currentProfile = ServiceFactory.space().profile(me);
-                    String currentBg = currentProfile == null ? null
-                            : (box ? currentProfile.getBoxBgUrl() : currentProfile.getBgUrl());
+                    String key = pageKey(page(req));
+                    Map<String, String> current = ServiceFactory.space().pageBackground(me, key);
+                    String currentBg = current.get(box ? "boxBgUrl" : "bgUrl");
                     if (!isBlank(currentBg)) {
                         throw new BusinessException("请先恢复默认背景，再重新上传");
                     }
@@ -191,14 +191,14 @@ public class SpaceServlet extends BaseServlet {
                     if (url == null) {
                         throw new BusinessException("请选择背景图片");
                     }
-                    ServiceFactory.space().saveBackground(me, box, url);
+                    ServiceFactory.space().savePageBackground(me, key, box, url);
                     flash(req, box ? "内容框背景已更新" : "页面背景已更新");
                     redirect(req, resp, back + "?id=" + me);
                     return;
                 }
                 case "clearBg": {
                     boolean box = "box".equals(param(req, "target"));
-                    ServiceFactory.space().saveBackground(me, box, null);
+                    ServiceFactory.space().savePageBackground(me, pageKey(page(req)), box, null);
                     flash(req, box ? "内容框背景已恢复，可重新上传" : "页面背景已恢复，可重新上传");
                     redirect(req, resp, back + "?id=" + me);
                     return;
@@ -357,6 +357,11 @@ public class SpaceServlet extends BaseServlet {
         String id = param(req, "id");
         long value = parseLong(id);
         return value > 0 ? value : loginUser.getUserId();
+    }
+
+    /** 背景按页面隔离：主页用 home，其余用页面名。 */
+    private String pageKey(String page) {
+        return page == null || page.isEmpty() ? "home" : page;
     }
 
     private long parseLong(String value) {

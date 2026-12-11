@@ -51,7 +51,8 @@ public class PostService {
             safeTitle = ServiceFactory.sensitive().check(safeTitle).getMasked();
             rawContent = ServiceFactory.sensitive().check(rawContent).getMasked();
         }
-        String status = scan.getLevel() == Dfa.LEVEL_LOW ? "PENDING" : "APPROVED";
+        // 命中任何等级敏感词都进入人工审核；未命中则直接发布
+        String status = scan.hasHit() ? "PENDING" : "APPROVED";
 
         String html = HtmlSanitizer.clean(rawContent);
         Post post = new Post();
@@ -119,8 +120,7 @@ public class PostService {
             safeTitle = ServiceFactory.sensitive().check(safeTitle).getMasked();
             rawContent = ServiceFactory.sensitive().check(rawContent).getMasked();
         }
-        String status = "APPROVED".equals(post.getStatus()) && scan.getLevel() != Dfa.LEVEL_LOW
-                ? "APPROVED" : "PENDING";
+        String status = "APPROVED".equals(post.getStatus()) && !scan.hasHit() ? "APPROVED" : "PENDING";
 
         // 房间只由标签自动匹配；匹配不到时保留原有房间，避免编辑后关联被意外清空
         Long resolvedRoom = resolveRoom(userId, roomId, safeTags);
@@ -250,7 +250,7 @@ public class PostService {
         String status = String.valueOf(post.get("status"));
         boolean author = viewer != null && post.get("user_id") != null
                 && ((Number) post.get("user_id")).longValue() == viewer.getUserId();
-        boolean admin = viewer != null && viewer.isAdmin();
+        boolean admin = viewer != null && viewer.isStaff();
         if (!"APPROVED".equals(status) && !author && !admin) {
             throw new BusinessException("动态不存在或尚未通过审核");
         }
@@ -461,6 +461,16 @@ public class PostService {
     /** 待审核列表，附带纯文本节选供后台展示。 */
     public List<Map<String, Object>> listPending() {
         List<Map<String, Object>> list = postDao.listPending();
+        for (Map<String, Object> item : list) {
+            Object content = item.get("content");
+            item.put("content_text", HtmlSanitizer.toPlainText(content == null ? "" : content.toString()));
+        }
+        return list;
+    }
+
+    /** 后台审核列表：包含全部审核状态，并附带纯文本节选。 */
+    public List<Map<String, Object>> listForAudit() {
+        List<Map<String, Object>> list = postDao.listForAudit();
         for (Map<String, Object> item : list) {
             Object content = item.get("content");
             item.put("content_text", HtmlSanitizer.toPlainText(content == null ? "" : content.toString()));

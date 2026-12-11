@@ -102,12 +102,12 @@ public class UserService {
         return userDao.listAll();
     }
 
-    public List<Map<String, Object>> listAdmin(String keyword, String status, int offset, int limit) {
-        return userDao.listAdmin(keyword, status, offset, limit);
+    public List<Map<String, Object>> listAdmin(String keyword, String role, String status, int offset, int limit) {
+        return userDao.listAdmin(keyword, role, status, offset, limit);
     }
 
-    public long countAdmin(String keyword, String status) {
-        return userDao.countAdmin(keyword, status);
+    public long countAdmin(String keyword, String role, String status) {
+        return userDao.countAdmin(keyword, role, status);
     }
 
     public int countAll() {

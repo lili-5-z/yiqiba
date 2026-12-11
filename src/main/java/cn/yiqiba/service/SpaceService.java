@@ -14,6 +14,7 @@ import cn.yiqiba.util.BusinessException;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /** 我的空间业务层：字段校验与数据组装。 */
@@ -39,6 +40,14 @@ public class SpaceService {
 
     public void saveBackground(long userId, boolean box, String url) {
         dao.saveBackground(userId, box, url);
+    }
+
+    public Map<String, String> pageBackground(long userId, String pageKey) {
+        return dao.pageBackground(userId, pageKey);
+    }
+
+    public void savePageBackground(long userId, String pageKey, boolean box, String url) {
+        dao.savePageBackground(userId, pageKey, box, url);
     }
 
     public void saveMusic(long userId, String url, String title) {

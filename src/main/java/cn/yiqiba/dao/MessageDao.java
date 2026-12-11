@@ -20,6 +20,8 @@ public interface MessageDao {
 
     long addNotice(Long userId, String type, String content, String link);
 
+    long addAnnouncement(String title, String content, String level);
+
     List<Map<String, Object>> listNotices(long me);
 
     List<Map<String, Object>> listAnnouncements();

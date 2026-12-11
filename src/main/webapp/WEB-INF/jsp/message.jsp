@@ -7,19 +7,6 @@
 <%@ include file="common/header.jspf" %>
 
 <div class="page msg-page">
-    <div class="section-head">
-        <div>
-            <h2>💬 消息</h2>
-            <div class="sub">公告、反馈与私信都在这里</div>
-        </div>
-        <c:if test="${box == 'notice' && unreadNotice > 0}">
-            <form method="post" action="${ctx}/message">
-                <input type="hidden" name="action" value="readNotices">
-                <button class="btn btn-ghost btn-sm" type="submit">全部标为已读（${unreadNotice}）</button>
-            </form>
-        </c:if>
-    </div>
-
     <div class="msg-layout">
         <aside class="msg-side">
             <div class="card msg-card">
@@ -96,7 +83,15 @@
                     <div class="card msg-detail-card">
                         <div class="card-title">
                             <h3>📢 平台公告</h3>
-                            <span class="badge badge-muted num">${fn:length(notices)}</span>
+                            <span class="flex gap-10" style="align-items:center;">
+                                <c:if test="${unreadNotice > 0}">
+                                    <form method="post" action="${ctx}/message">
+                                        <input type="hidden" name="action" value="readNotices">
+                                        <button class="btn btn-ghost btn-sm" type="submit">全部标为已读（${unreadNotice}）</button>
+                                    </form>
+                                </c:if>
+                                <span class="badge badge-muted num">${fn:length(notices)}</span>
+                            </span>
                         </div>
                         <div class="msg-body">
                         <c:choose>
@@ -114,12 +109,19 @@
                                                     <c:when test="${n.type == 'MENTION'}">@提及</c:when>
                                                     <c:when test="${n.type == 'AUDIT'}">审核</c:when>
                                                     <c:when test="${n.type == 'NUDGE'}">应援</c:when>
+                                                    <c:when test="${n.type == 'ROOM'}">房间</c:when>
                                                     <c:otherwise>公告</c:otherwise>
                                                 </c:choose>
                                             </span>
                                             <div class="notice-body">
+                                                <c:if test="${n.type == 'SYSTEM'}">
+                                                    <div class="flex gap-6" style="align-items:center;margin-bottom:4px;">
+                                                        <strong><c:out value="${empty n.title ? '平台公告' : n.title}"/></strong>
+                                                        <span class="badge ${n.level == 'URGENT' ? 'badge-danger' : (n.level == 'WARNING' ? 'badge-warning' : 'badge-muted')}">${n.level == 'URGENT' ? '紧急' : (n.level == 'WARNING' ? '重要' : '通知')}</span>
+                                                    </div>
+                                                </c:if>
                                                 <c:choose>
-                                                    <c:when test="${not empty n.link}">
+                                                    <c:when test="${not empty n.link && n.type != 'SYSTEM'}">
                                                         <a class="link" href="${ctx}${n.link}"><c:out value="${n.content}"/></a>
                                                     </c:when>
                                                     <c:otherwise>

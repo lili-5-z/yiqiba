@@ -6,6 +6,7 @@ USE yiqiba;
 
 INSERT IGNORE INTO `user` (user_id, username, password, email, nickname, role, status, create_time) VALUES
 (1, 'admin',    '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'admin@yiqiba.local',    '平台管理员', 'ADMIN', 'ENABLED', DATE_SUB(NOW(), INTERVAL 60 DAY)),
+(2, 'auditor',  '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'auditor@yiqiba.local',  '内容审核员', 'AUDITOR', 'ENABLED', DATE_SUB(NOW(), INTERVAL 20 DAY)),
 (3, 'xiaochen', '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'xiaochen@yiqiba.local', '小陈同学',   'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 40 DAY)),
 (4, 'xiaoyu',   '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'xiaoyu@yiqiba.local',   '小雨',       'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 35 DAY)),
 (5, 'xiaolin',  '$2a$10$OCdeEA8OCMYaEHW7gO0naOLOpqVqTfrPLAgYtWrLYuHZl2XxKgr9C', 'xiaolin@yiqiba.local',  '林一',       'USER',  'ENABLED', DATE_SUB(NOW(), INTERVAL 30 DAY)),

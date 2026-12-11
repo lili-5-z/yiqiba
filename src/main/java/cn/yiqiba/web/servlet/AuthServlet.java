@@ -70,8 +70,19 @@ public class AuthServlet extends BaseServlet {
         String username = param(req, "username");
         String nickname = param(req, "nickname");
         String email = param(req, "email");
+        String password = req.getParameter("password");
+        String confirmPassword = req.getParameter("confirmPassword");
+        if (password == null || !password.equals(confirmPassword)) {
+            req.setAttribute("registerError", "两次输入的密码不一致");
+            req.setAttribute("username", username);
+            req.setAttribute("nickname", nickname);
+            req.setAttribute("email", email);
+            req.setAttribute("mode", "register");
+            forward(req, resp, "login");
+            return;
+        }
         try {
-            User user = ServiceFactory.user().register(username, req.getParameter("password"), nickname, email);
+            User user = ServiceFactory.user().register(username, password, nickname, email);
             req.getSession(true).setAttribute("loginUser", user);
             flash(req, "注册成功，欢迎来到一起吧");
             redirect(req, resp, "/home");

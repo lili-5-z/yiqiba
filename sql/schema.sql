@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `user` (
   email         VARCHAR(120) DEFAULT NULL COMMENT '邮箱（可选，唯一）',
   nickname      VARCHAR(50)  NOT NULL COMMENT '昵称',
   avatar        VARCHAR(200) DEFAULT NULL COMMENT '头像地址',
-  role          VARCHAR(20)  NOT NULL DEFAULT 'USER' COMMENT 'USER/ADMIN',
+  role          VARCHAR(20)  NOT NULL DEFAULT 'USER' COMMENT 'USER/AUDITOR/ADMIN',
   status        VARCHAR(20)  NOT NULL DEFAULT 'ENABLED' COMMENT 'ENABLED/DISABLED',
   last_login    DATETIME     DEFAULT NULL COMMENT '最后登录时间',
   create_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS room (
   start_time     DATETIME     NOT NULL COMMENT '活动开始时间',
   end_time       DATETIME     NOT NULL COMMENT '活动结束时间',
   reject_reason  VARCHAR(200) DEFAULT NULL COMMENT '驳回理由',
+  ban_until      DATETIME     DEFAULT NULL COMMENT '封禁截止时间，NULL=永久封禁',
   create_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   update_time    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (room_id),
@@ -260,8 +261,11 @@ CREATE TABLE IF NOT EXISTS report (
   reporter_id BIGINT       NOT NULL COMMENT '举报人',
   target_type VARCHAR(20)  NOT NULL COMMENT 'ROOM/POST/USER',
   target_id   BIGINT       NOT NULL COMMENT '被举报对象ID',
+  category    VARCHAR(30)  NOT NULL DEFAULT '其他' COMMENT '举报标签',
   reason      VARCHAR(200) NOT NULL COMMENT '举报原因',
-  status      VARCHAR(20)  NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/RESOLVED/REJECTED',
+  status      VARCHAR(20)  NOT NULL DEFAULT 'PENDING' COMMENT 'PENDING/PROCESSING/RESOLVED/REJECTED/CLOSED',
+  handle_note VARCHAR(500) DEFAULT NULL COMMENT '处理意见',
+  handler_id  BIGINT       DEFAULT NULL COMMENT '处理人ID',
   create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   handle_time DATETIME     DEFAULT NULL,
   PRIMARY KEY (report_id),
@@ -489,6 +493,8 @@ CREATE TABLE IF NOT EXISTS user_notice (
   notice_id   BIGINT       NOT NULL AUTO_INCREMENT COMMENT '通知ID',
   user_id     BIGINT       DEFAULT NULL COMMENT 'NULL=全体公告',
   type        VARCHAR(20)  NOT NULL DEFAULT 'SYSTEM' COMMENT 'MENTION/SYSTEM/AUDIT',
+  title       VARCHAR(100) DEFAULT NULL COMMENT '公告标题',
+  level       VARCHAR(20)  NOT NULL DEFAULT 'INFO' COMMENT '公告级别：INFO/WARNING/URGENT',
   content     VARCHAR(500) NOT NULL COMMENT '内容',
   link        VARCHAR(300) DEFAULT NULL COMMENT '跳转链接',
   is_read     TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1已读 0未读',
@@ -576,3 +582,14 @@ CREATE TABLE IF NOT EXISTS admin_operation_log (
   KEY idx_admin_log_time (create_time),
   CONSTRAINT fk_admin_log_admin FOREIGN KEY (admin_id) REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台操作日志';
+
+-- 空间分页背景：每个空间子页面单独设置页面背景 / 内容框背景
+CREATE TABLE IF NOT EXISTS space_page_bg (
+  user_id     BIGINT      NOT NULL COMMENT '空间主人',
+  page_key    VARCHAR(32) NOT NULL COMMENT '页面标识：home/photos/messages/moments/projects/life/archive/diary',
+  bg_url      VARCHAR(200) DEFAULT NULL COMMENT '页面背景图',
+  box_bg_url  VARCHAR(200) DEFAULT NULL COMMENT '内容框背景图',
+  update_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, page_key),
+  CONSTRAINT fk_space_page_bg_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='空间分页背景表';
