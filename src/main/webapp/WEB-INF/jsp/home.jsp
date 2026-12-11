@@ -8,100 +8,66 @@
 
 <div class="page">
     <div class="home-grid">
-        <!-- 左栏：我的专注与快捷入口 -->
-        <aside class="rail left">
+        <!-- 主栏：当前目标 + 自习室 + 动态 -->
+        <main class="main-col">
             <c:choose>
+                <c:when test="${not empty sessionScope.loginUser and not empty myGoals}">
+                    <section class="hero goal-hero">
+                        <div class="hero-goal-head">
+                            <span class="badge badge-primary">🎯 我的目标</span>
+                            <div class="hero-goal-nav" id="goalNav" style="display:none;">
+                                <button class="goal-nav-btn" type="button" id="goalPrev" title="上一个目标">‹</button>
+                                <span class="small muted" id="goalIndex">1/1</span>
+                                <button class="goal-nav-btn" type="button" id="goalNext" title="下一个目标">›</button>
+                            </div>
+                        </div>
+                        <c:forEach var="g" items="${myGoals}" end="4" varStatus="st">
+                            <div class="hero-goal-slide" ${st.index == 0 ? '' : 'hidden'}>
+                                <h1><c:out value="${g.title}"/></h1>
+                                <c:if test="${not empty g.description}">
+                                    <p class="desc"><c:out value="${g.description}"/></p>
+                                </c:if>
+                                <div class="hero-goal-meta">
+                                    <span>👥 ${g.member_count}/${g.max_members} 人</span>
+                                    <span>✅ 今日 ${g.today_checkins} 次打卡</span>
+                                    <span>📅 截止 <fmt:formatDate value="${g.end_date}" pattern="MM-dd"/></span>
+                                    <span class="badge ${g.status == 'IN_PROGRESS' ? 'badge-secondary' : (g.status == 'FULL' ? 'badge-warning' : 'badge-muted')}">
+                                        ${g.status == 'IN_PROGRESS' ? '进行中' : (g.status == 'FULL' ? '已满员' : '已结束')}
+                                    </span>
+                                </div>
+                                <div class="hero-actions">
+                                    <a class="btn btn-primary" href="${ctx}/goal/detail?id=${g.goal_id}">进入目标</a>
+                                    <c:if test="${not empty g.room_id}">
+                                        <a class="btn btn-ghost" href="${ctx}/room/detail?id=${g.room_id}">进入专注房间</a>
+                                    </c:if>
+                                </div>
+                            </div>
+                        </c:forEach>
+                    </section>
+                </c:when>
                 <c:when test="${not empty sessionScope.loginUser}">
-                    <div class="card">
-                        <div class="card-title">
-                            <h3>⏱️ 我的专注</h3>
-                            <a class="link" href="${ctx}/space">统计</a>
+                    <section class="hero">
+                        <span class="badge badge-primary" style="width:fit-content;">🌱 还没有进行中的目标</span>
+                        <h1 class="mt-10">先定一个<br>能每天打卡的小目标。</h1>
+                        <p>和同伴一起坚持：同步专注、共享目标、互相打气。</p>
+                        <div class="hero-actions">
+                            <a class="btn btn-primary" href="${ctx}/goal/create">发起一个目标</a>
+                            <a class="btn btn-ghost" href="${ctx}/goal/list">看看别人的目标</a>
                         </div>
-                        <div class="hero-stat" style="margin-top:0;">
-                            <div class="item"><b class="num">${focusStats.today}</b><span>今日分钟</span></div>
-                            <div class="item"><b class="num">${focusStats.continuous}</b><span>连续天数</span></div>
-                            <div class="item"><b class="num">${focusStats.total}</b><span>累计分钟</span></div>
-                        </div>
-                        <c:choose>
-                            <c:when test="${not empty activeFocus}">
-                                <a class="btn btn-secondary btn-block mt-16" href="${ctx}/room/detail?id=${activeFocus.roomId}">
-                                    🎯 正在专注中，回到房间
-                                </a>
-                            </c:when>
-                            <c:otherwise>
-                                <a class="btn btn-primary btn-block mt-16" href="${ctx}/room/list">开始一段专注</a>
-                            </c:otherwise>
-                        </c:choose>
-                    </div>
-
-                    <div class="card tight">
-                        <div class="card-title">
-                            <h3>🪑 我的自习室</h3>
-                            <a class="link" href="${ctx}/room/list">全部</a>
-                        </div>
-                        <c:choose>
-                            <c:when test="${empty myRooms}">
-                                <div class="empty" style="padding:18px 6px;">
-                                    <span class="emoji">🫧</span>
-                                    还没有加入自习室<br>
-                                    <a class="link" href="${ctx}/room/list">去找一间 →</a>
-                                </div>
-                            </c:when>
-                            <c:otherwise>
-                                <div class="list">
-                                    <c:forEach var="r" items="${myRooms}" end="4">
-                                        <a class="list-item" href="${ctx}/room/detail?id=${r.room_id}">
-                                            <span class="rank-no">${r.room_type == 'FOCUS' ? '🎯' : (r.room_type == 'MUSIC' ? '🎧' : (r.room_type == 'VIDEO' ? '🎬' : '📖'))}</span>
-                                            <span class="grow">
-                                                <b><c:out value="${r.title}"/></b>
-                                                <small>${r.member_count} 人 · ${r.status == 'IN_PROGRESS' ? '进行中' : (r.status == 'APPROVED' ? '已通过' : (r.status == 'PENDING' ? '待审核' : '已结束'))}</small>
-                                            </span>
-                                        </a>
-                                    </c:forEach>
-                                </div>
-                            </c:otherwise>
-                        </c:choose>
-                    </div>
-
-                    <div class="card tight">
-                        <div class="card-title"><h3>⚡ 快捷入口</h3></div>
-                        <div class="flex" style="flex-direction:column;gap:8px;">
-                            <a class="btn btn-ghost btn-block" href="${ctx}/room/create">＋ 创建自习室</a>
-                            <a class="btn btn-ghost btn-block" href="${ctx}/goal/create">＋ 发起共享目标</a>
-                            <a class="btn btn-ghost btn-block" href="${ctx}/discover?action=create">✍️ 去发布动态</a>
-                        </div>
-                    </div>
+                    </section>
                 </c:when>
                 <c:otherwise>
-                    <div class="card">
-                        <div class="card-title"><h3>🌿 一起吧</h3></div>
-                        <p class="muted small">登录后可以记录专注时长、加入自习室、参与共享目标打卡。</p>
-                        <a class="btn btn-primary btn-block mt-16" href="${ctx}/login">登录 / 注册</a>
-                    </div>
-                    <div class="card tight">
-                        <div class="card-title"><h3>💡 今日提示</h3></div>
-                        <p class="muted small">先挑一间自习室坐下，25 分钟后再决定要不要继续。开始比坚持更容易。</p>
-                    </div>
+                    <section class="hero">
+                        <span class="badge badge-primary" style="width:fit-content;">☀️ 今天也有人和你一起</span>
+                        <h1 class="mt-10">找一间自习室，<br>把今天想做的事做完。</h1>
+                        <p>同步专注 · 共享目标 · 发现动态。安静地陪伴，也可以很热闹。</p>
+                        <div class="hero-actions">
+                            <a class="btn btn-primary" href="${ctx}/room/list">进入自习室</a>
+                            <a class="btn btn-ghost" href="${ctx}/goal/list">看看别人的目标</a>
+                        </div>
+                    </section>
                 </c:otherwise>
             </c:choose>
-        </aside>
-
-        <!-- 中栏：主内容 -->
-        <main class="main-col">
-            <section class="hero">
-                <span class="badge badge-primary" style="width:fit-content;">☀️ 今天也有人和你一起</span>
-                <h1 class="mt-10">找一间自习室，<br>把今天想做的事做完。</h1>
-                <p>同步专注 · 共享目标 · 发现动态。安静地陪伴，也可以很热闹。</p>
-                <div class="hero-actions">
-                    <a class="btn btn-primary" href="${ctx}/room/list">进入自习室</a>
-                    <a class="btn btn-ghost" href="${ctx}/goal/list">看看别人的目标</a>
-                </div>
-                <div class="hero-stat">
-                    <div class="item"><b class="num">${applicationScope.onlineCount == null ? 0 : applicationScope.onlineCount}</b><span>此刻在线</span></div>
-                    <div class="item"><b class="num">${fn:length(rooms)}</b><span>开放自习室</span></div>
-                    <div class="item"><b class="num">${fn:length(goals)}</b><span>进行中目标</span></div>
-                </div>
-            </section>
 
             <section>
                 <div class="section-head">
@@ -159,22 +125,25 @@
                     <c:otherwise>
                         <div class="flex" style="flex-direction:column;gap:14px;">
                             <c:forEach var="p" items="${latestPosts}" end="2">
-                                <a class="note-card" href="${ctx}/discover?action=detail&id=${p.post_id}">
+                                <div class="note-card">
                                     <div class="note-head">
-                                        <span class="avatar">${fn:substring(p.author_name, 0, 1)}</span>
-                                        <div class="meta">
-                                            <b><c:out value="${p.author_name}"/></b>
-                                            <small><fmt:formatDate value="${p.create_time}" pattern="MM-dd HH:mm"/> · ${empty p.room_title ? '发现' : p.room_title}</small>
-                                        </div>
+                                        <a class="flex gap-10" href="${ctx}/space?id=${p.user_id}" title="进入 TA 的空间"
+                                           style="align-items:center;min-width:0;">
+                                            <span class="avatar">${fn:substring(p.author_name, 0, 1)}</span>
+                                            <div class="meta">
+                                                <b><c:out value="${p.author_name}"/></b>
+                                                <small><fmt:formatDate value="${p.create_time}" pattern="MM-dd HH:mm"/> · ${empty p.room_title ? '发现' : p.room_title}</small>
+                                            </div>
+                                        </a>
                                         <span class="badge badge-secondary">已审核</span>
                                     </div>
-                                    <div class="note-title"><c:out value="${p.title}"/></div>
+                                    <a class="note-title" href="${ctx}/discover?action=detail&id=${p.post_id}"><c:out value="${p.title}"/></a>
                                     <div class="note-excerpt"><c:out value="${p.excerpt}"/></div>
                                     <div class="note-foot">
                                         <span>💬 ${p.comment_count}</span>
-                                        <span>阅读全文 →</span>
+                                        <a href="${ctx}/discover?action=detail&id=${p.post_id}">阅读全文 →</a>
                                     </div>
-                                </a>
+                                </div>
                             </c:forEach>
                         </div>
                     </c:otherwise>
@@ -182,8 +151,41 @@
             </section>
         </main>
 
-        <!-- 右栏：目标与提示 -->
+        <!-- 侧栏：个人数据 + 热门目标 + 招募 + 快捷入口 -->
         <aside class="rail right">
+            <c:choose>
+                <c:when test="${not empty sessionScope.loginUser}">
+                    <div class="card">
+                        <div class="card-title">
+                            <h3>⏱️ 我的专注</h3>
+                            <a class="link" href="${ctx}/space">统计</a>
+                        </div>
+                        <div class="hero-stat" style="margin-top:0;">
+                            <div class="item"><b class="num">${focusStats.today}</b><span>今日分钟</span></div>
+                            <div class="item"><b class="num">${focusStats.continuous}</b><span>连续天数</span></div>
+                            <div class="item"><b class="num">${focusStats.total}</b><span>累计分钟</span></div>
+                        </div>
+                        <c:choose>
+                            <c:when test="${not empty activeFocus}">
+                                <a class="btn btn-secondary btn-block mt-16" href="${ctx}/room/detail?id=${activeFocus.roomId}">
+                                    🎯 正在专注中，回到房间
+                                </a>
+                            </c:when>
+                            <c:otherwise>
+                                <a class="btn btn-primary btn-block mt-16" href="${ctx}/room/list">开始一段专注</a>
+                            </c:otherwise>
+                        </c:choose>
+                    </div>
+                </c:when>
+                <c:otherwise>
+                    <div class="card">
+                        <div class="card-title"><h3>🌿 一起吧</h3></div>
+                        <p class="muted small">登录后可以记录专注时长、加入自习室、参与共享目标打卡。</p>
+                        <a class="btn btn-primary btn-block mt-16" href="${ctx}/login">登录 / 注册</a>
+                    </div>
+                </c:otherwise>
+            </c:choose>
+
             <div class="card">
                 <div class="card-title">
                     <h3>🎯 热门共享目标</h3>
@@ -209,30 +211,50 @@
                 </c:choose>
             </div>
 
-            <div class="card tight">
-                <div class="card-title"><h3>🌤️ 温馨提示</h3></div>
-                <p class="small muted">
-                    专注 25 分钟就起身活动一下；<br>
-                    打卡断了也别自责，明天继续就好；<br>
-                    遇到不舒服的内容，欢迎举报。
-                </p>
-                <div class="divider"></div>
-                <div class="flex between small muted">
-                    <span>在线伙伴</span>
-                    <span class="num">${applicationScope.onlineCount == null ? 0 : applicationScope.onlineCount} 人</span>
-                </div>
+            <div class="card tight recruit-card">
+                <div class="card-title"><h3>🤝 招募 / 合作</h3></div>
+                <p class="small muted">找同桌、组队自习、活动合作都可以放在这里；有想法欢迎通过「意见反馈」告诉我们。</p>
+                <a class="link small" href="${ctx}/message?box=feedback">去反馈 →</a>
             </div>
 
             <div class="card tight">
-                <div class="card-title"><h3>📌 平台规则</h3></div>
-                <p class="small muted">
-                    房间与动态发布后需审核；<br>
-                    发布内容需遵守社区规范；<br>
-                    同一时间只能进行一段专注。
-                </p>
+                <div class="card-title"><h3>⚡ 快捷入口</h3></div>
+                <div class="quick-links">
+                    <a href="${ctx}/room/create">＋ 创建自习室</a>
+                    <a href="${ctx}/goal/create">＋ 发起目标</a>
+                    <a href="${ctx}/discover?action=create">✍️ 发动态</a>
+                </div>
             </div>
         </aside>
     </div>
+
+    <div class="home-foot-stats">
+        <span>🟢 此刻在线 <b class="num">${applicationScope.onlineCount == null ? 0 : applicationScope.onlineCount}</b></span>
+        <span>🪑 开放自习室 <b class="num">${fn:length(rooms)}</b></span>
+        <span>🎯 进行中目标 <b class="num">${fn:length(goals)}</b></span>
+    </div>
 </div>
+
+<script>
+    (function () {
+        var slides = document.querySelectorAll('.hero-goal-slide');
+        var nav = document.getElementById('goalNav');
+        var indexEl = document.getElementById('goalIndex');
+        if (!slides.length || !nav) { return; }
+        var current = 0;
+        if (slides.length > 1) {
+            nav.style.display = '';
+            document.getElementById('goalPrev').addEventListener('click', function () { show(current - 1); });
+            document.getElementById('goalNext').addEventListener('click', function () { show(current + 1); });
+        }
+        function show(next) {
+            current = (next + slides.length) % slides.length;
+            Array.prototype.forEach.call(slides, function (slide, i) {
+                if (i === current) { slide.removeAttribute('hidden'); } else { slide.setAttribute('hidden', 'hidden'); }
+            });
+            if (indexEl) { indexEl.textContent = (current + 1) + '/' + slides.length; }
+        }
+    })();
+</script>
 
 <%@ include file="common/foot.jspf" %>

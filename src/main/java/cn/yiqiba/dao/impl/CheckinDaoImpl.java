@@ -45,6 +45,17 @@ public class CheckinDaoImpl extends BaseDao implements CheckinDao {
     }
 
     @Override
+    public boolean existsOn(long goalId, long userId, String date) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM checkin WHERE goal_id=? AND user_id=? AND check_date=?",
+                    new ScalarHandler<Long>(), goalId, userId, date);
+            return n != null && n > 0;
+        } catch (Exception e) {
+            throw new RuntimeException("查询当日打卡失败", e);
+        }
+    }
+
+    @Override
     public int maxStreak(long goalId, long userId) {
         try {
             Long n = qr.query("SELECT CAST(COALESCE(MAX(streak_days),0) AS SIGNED) FROM checkin WHERE goal_id=? AND user_id=?",

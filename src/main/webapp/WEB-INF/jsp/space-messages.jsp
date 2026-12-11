@@ -16,22 +16,24 @@
                 <span class="sub">共 ${fn:length(messages)} 条</span>
             </div>
 
-            <div class="space-card board-composer">
-                <form class="board-form" method="post" action="${ctx}/space/messages">
-                    <input type="hidden" name="action" value="addMessage">
-                    <input type="hidden" name="ownerId" value="${ownerId}">
-                    <textarea class="input board-input" name="content" rows="1" maxlength="300"
-                              required placeholder="留下点什么…（≤300 字）"></textarea>
-                    <button class="btn btn-primary board-submit" type="submit">发布留言</button>
-                </form>
-            </div>
+            <c:if test="${not isOwner}">
+                <div class="space-card board-composer">
+                    <form class="board-form" method="post" action="${ctx}/space/messages">
+                        <input type="hidden" name="action" value="addMessage">
+                        <input type="hidden" name="ownerId" value="${ownerId}">
+                        <textarea class="input board-input" name="content" rows="1" maxlength="300"
+                                  required placeholder="留下点什么…（≤300 字）"></textarea>
+                        <button class="btn btn-primary board-submit" type="submit">发布留言</button>
+                    </form>
+                </div>
+            </c:if>
 
             <div class="space-card board-stage" id="boardStage">
                 <c:choose>
                     <c:when test="${empty messages}">
                         <div class="board-empty">
                             <span class="emoji">💬</span>
-                            <p>还没有留言，来抢沙发！</p>
+                            <p>${isOwner ? '还没有留言，等待朋友来留言吧！' : '还没有留言，来抢沙发！'}</p>
                         </div>
                     </c:when>
                     <c:otherwise>

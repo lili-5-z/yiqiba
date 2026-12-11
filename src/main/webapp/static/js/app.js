@@ -63,6 +63,61 @@
             var sec = s % 60;
             function pad(n) { return (n < 10 ? '0' : '') + n; }
             return (h > 0 ? pad(h) + ':' : '') + pad(m) + ':' + pad(sec);
+        },
+        /** 动态点赞 / 收藏按钮统一绑定；guest 为 true 时点击跳登录。 */
+        bindPostActions: function (options) {
+            options = options || {};
+            var guest = !!options.guest;
+            var loginUrl = options.loginUrl || (ctx + '/login');
+
+            function needLogin() {
+                if (guest) {
+                    window.location.href = loginUrl;
+                    return true;
+                }
+                return false;
+            }
+
+            function send(action, postId, onOk) {
+                YQB.post('/discover', { action: action, postId: postId }).then(function (res) {
+                    if (res.code !== 0) {
+                        YQB.toast(res.msg || '操作失败', 'err');
+                        return;
+                    }
+                    onOk(res.data || {});
+                });
+            }
+
+            qsa('[data-post-like]').forEach(function (btn) {
+                btn.addEventListener('click', function (evt) {
+                    evt.stopPropagation();
+                    evt.preventDefault();
+                    if (needLogin()) { return; }
+                    send('post/like', btn.getAttribute('data-post-like'), function (data) {
+                        btn.classList.toggle('active', !!data.liked);
+                        var ico = qs('[data-like-ico]', btn);
+                        if (ico) { ico.textContent = data.liked ? '❤️' : '🤍'; }
+                        var num = qs('[data-like-count]', btn);
+                        if (num && typeof data.count === 'number') { num.textContent = data.count; }
+                    });
+                });
+            });
+
+            qsa('[data-post-favorite]').forEach(function (btn) {
+                btn.addEventListener('click', function (evt) {
+                    evt.stopPropagation();
+                    evt.preventDefault();
+                    if (needLogin()) { return; }
+                    send('post/favorite', btn.getAttribute('data-post-favorite'), function (data) {
+                        btn.classList.toggle('active', !!data.favorited);
+                        var ico = qs('[data-favorite-ico]', btn);
+                        if (ico) { ico.textContent = data.favorited ? '⭐' : '☆'; }
+                        var num = qs('[data-favorite-count]', btn);
+                        if (num && typeof data.count === 'number') { num.textContent = data.count; }
+                        YQB.toast(data.favorited ? '已收藏，可在「我的收藏」查看' : '已取消收藏', 'ok');
+                    });
+                });
+            });
         }
     };
 

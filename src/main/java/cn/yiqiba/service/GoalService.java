@@ -1,9 +1,13 @@
 package cn.yiqiba.service;
 
 import cn.yiqiba.dao.CheckinDao;
+import cn.yiqiba.dao.GoalDailyDao;
 import cn.yiqiba.dao.GoalDao;
+import cn.yiqiba.dao.GoalNudgeDao;
 import cn.yiqiba.dao.impl.CheckinDaoImpl;
+import cn.yiqiba.dao.impl.GoalDailyDaoImpl;
 import cn.yiqiba.dao.impl.GoalDaoImpl;
+import cn.yiqiba.dao.impl.GoalNudgeDaoImpl;
 import cn.yiqiba.entity.Checkin;
 import cn.yiqiba.entity.Goal;
 import cn.yiqiba.entity.User;
@@ -14,14 +18,26 @@ import java.sql.Date;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** 共享目标业务：创建、加入、每日打卡与连续天数。 */
 public class GoalService {
 
     private final GoalDao goalDao = new GoalDaoImpl();
     private final CheckinDao checkinDao = new CheckinDaoImpl();
+    private final GoalDailyDao dailyDao = new GoalDailyDaoImpl();
+    private final GoalNudgeDao nudgeDao = new GoalNudgeDaoImpl();
+
+    /** 可发送的鼓励徽章。 */
+    private static final Set<String> STICKERS = new HashSet<>(Arrays.asList("CHEER", "STEADY", "SPRINT"));
 
     public long create(long creatorId, String title, String description, int maxMembers,
                        String startDate, String endDate) throws BusinessException {
@@ -48,6 +64,10 @@ public class GoalService {
         goal.setStatus("IN_PROGRESS");
         long goalId = goalDao.insert(goal);
         goalDao.addMember(goalId, creatorId);
+        // 目标自带一个「专注自习」房间，参与者在目标详情页可直接进房一起专注
+        long roomId = ServiceFactory.room().create(creatorId, "FOCUS", goalTitle, desc,
+                null, null, maxMembers, start + " 09:00", end + " 23:59");
+        goalDao.updateRoomId(goalId, roomId);
         return goalId;
     }
 
@@ -132,6 +152,170 @@ public class GoalService {
         checkin.setStreakDays(streak);
         checkinDao.insert(checkin);
         return streak;
+    }
+
+    /** 某一天的闭环内容：打卡状态、待办清单与晚间总结（仅本人可见）。 */
+    public Map<String, Object> dayDetail(long goalId, long userId, String date) throws BusinessException {
+        requireGoal(goalId);
+        String day = normalizeDay(date);
+        String today = LocalDate.now().toString();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("date", day);
+        data.put("today", today);
+        data.put("editable", day.equals(today));
+        boolean member = userId > 0 && goalDao.isMember(goalId, userId);
+        data.put("checkedIn", member && checkinDao.existsOn(goalId, userId, day));
+        data.put("todos", member ? dailyDao.listTodos(goalId, userId, day) : new ArrayList<>());
+        String summary = member ? dailyDao.findSummary(goalId, userId, day) : null;
+        data.put("summary", summary == null ? "" : summary);
+        return data;
+    }
+
+    public void addTodo(long goalId, long userId, String date, String content) throws BusinessException {
+        requireGoal(goalId);
+        requireMember(goalId, userId);
+        String day = requireToday(date);
+        String text = content == null ? "" : content.trim();
+        if (text.isEmpty()) {
+            throw new BusinessException("待办内容不能为空");
+        }
+        if (text.length() > 100) {
+            throw new BusinessException("待办最多 100 个字");
+        }
+        dailyDao.addTodo(goalId, userId, day, text);
+    }
+
+    public void toggleTodo(long goalId, long userId, String date, long todoId, boolean done) throws BusinessException {
+        requireGoal(goalId);
+        requireMember(goalId, userId);
+        String day = requireToday(date);
+        if (dailyDao.setTodoDone(todoId, userId, day, done) == 0) {
+            throw new BusinessException("待办不存在或不属于你");
+        }
+    }
+
+    public void saveSummary(long goalId, long userId, String date, String summary) throws BusinessException {
+        requireGoal(goalId);
+        requireMember(goalId, userId);
+        String day = requireToday(date);
+        String text = summary == null ? "" : summary.trim();
+        if (text.length() > 1000) {
+            throw new BusinessException("晚间总结最多 1000 个字");
+        }
+        dailyDao.saveSummary(goalId, userId, day, text.isEmpty() ? null : text);
+    }
+
+    /** 目标应援墙：最近的互相提醒与鼓励。 */
+    public List<Map<String, Object>> recentNudges(long goalId, int limit) {
+        return nudgeDao.recent(goalId, limit);
+    }
+
+    public boolean isNudgeMuted(long goalId, long userId) {
+        return userId > 0 && goalDao.isNudgeMuted(goalId, userId);
+    }
+
+    public void setNudgeMuted(long goalId, long userId, boolean muted) throws BusinessException {
+        requireGoal(goalId);
+        requireMember(goalId, userId);
+        goalDao.updateNudgeMuted(goalId, userId, muted);
+    }
+
+    /** 给目标里的队友发一条提醒/鼓励，并写入对方站内通知。 */
+    public void sendNudge(long goalId, long fromId, long toId, String sticker, String content)
+            throws BusinessException {
+        requireGoal(goalId);
+        requireMember(goalId, fromId);
+        if (fromId == toId) {
+            throw new BusinessException("不能给自己发提醒");
+        }
+        if (!goalDao.isMember(goalId, toId)) {
+            throw new BusinessException("对方不在这个目标里");
+        }
+        String code = sticker == null ? "" : sticker.trim().toUpperCase(Locale.ROOT);
+        if (!STICKERS.contains(code)) {
+            throw new BusinessException("鼓励徽章不合法");
+        }
+        String text = content == null ? "" : content.trim();
+        if (text.length() > 100) {
+            throw new BusinessException("提醒最多 100 个字");
+        }
+        if (goalDao.isNudgeMuted(goalId, toId)) {
+            throw new BusinessException("对方已关闭接收提醒");
+        }
+        if (nudgeDao.countToday(goalId, fromId, toId) >= 3) {
+            throw new BusinessException("今天已经提醒 TA 3 次啦，明天再来");
+        }
+        nudgeDao.insert(goalId, fromId, toId, code, text.isEmpty() ? null : text);
+        User from = ServiceFactory.user().findById(fromId);
+        String fromName = from == null || from.getNickname() == null ? "一位同伴" : from.getNickname();
+        String label = "CHEER".equals(code) ? "加油" : ("STEADY".equals(code) ? "稳住" : "冲刺");
+        String notice = fromName + " 给你送了「" + label + "」" + (text.isEmpty() ? "" : "：" + text);
+        if (notice.length() > 500) {
+            notice = notice.substring(0, 500);
+        }
+        ServiceFactory.message().addNotice(toId, "NUDGE", notice, "/goal/detail?id=" + goalId);
+    }
+
+    /** 热力图：当月每天的点亮等级（0 未打卡，1-3 已打卡且待办完成数递增）。 */
+    public Map<String, Object> heatmap(long goalId, long userId, LocalDate monthStart) {
+        LocalDate first = monthStart.withDayOfMonth(1);
+        LocalDate last = first.withDayOfMonth(first.lengthOfMonth());
+        Set<String> checkedDays = new HashSet<>();
+        Map<String, Integer> doneCounts = new HashMap<>();
+        if (userId > 0) {
+            for (Map<String, Object> row : dailyDao.checkinDates(goalId, userId, first.toString(), last.toString())) {
+                checkedDays.add(String.valueOf(row.get("check_date")));
+            }
+            for (Map<String, Object> row : dailyDao.doneCounts(goalId, userId, first.toString(), last.toString())) {
+                Object count = row.get("done_count");
+                doneCounts.put(String.valueOf(row.get("todo_date")), count == null ? 0 : ((Number) count).intValue());
+            }
+        }
+        List<Map<String, Object>> cells = new ArrayList<>();
+        for (int day = 1; day <= last.getDayOfMonth(); day++) {
+            String key = first.withDayOfMonth(day).toString();
+            boolean checked = checkedDays.contains(key);
+            Integer done = doneCounts.get(key);
+            int doneCount = done == null ? 0 : done;
+            int level = !checked ? 0 : (doneCount >= 3 ? 3 : (doneCount >= 1 ? 2 : 1));
+            Map<String, Object> cell = new LinkedHashMap<>();
+            cell.put("day", day);
+            cell.put("date", key);
+            cell.put("level", level);
+            cells.add(cell);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("label", first.getYear() + "年" + first.getMonthValue() + "月");
+        data.put("prev", first.minusMonths(1).toString());
+        data.put("next", first.plusMonths(1).toString());
+        data.put("firstWeekday", first.getDayOfWeek().getValue());
+        data.put("cells", cells);
+        return data;
+    }
+
+    private void requireMember(long goalId, long userId) throws BusinessException {
+        if (userId <= 0 || !goalDao.isMember(goalId, userId)) {
+            throw new BusinessException("请先加入目标");
+        }
+    }
+
+    private String requireToday(String date) throws BusinessException {
+        String day = normalizeDay(date);
+        if (!day.equals(LocalDate.now().toString())) {
+            throw new BusinessException("只能记录今天的内容，过去的记录仅供回看");
+        }
+        return day;
+    }
+
+    private String normalizeDay(String date) throws BusinessException {
+        if (date == null || date.trim().isEmpty()) {
+            throw new BusinessException("日期不能为空");
+        }
+        try {
+            return LocalDate.parse(date.trim()).toString();
+        } catch (Exception e) {
+            throw new BusinessException("日期格式不正确");
+        }
     }
 
     private Goal requireGoal(long goalId) throws BusinessException {

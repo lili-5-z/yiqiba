@@ -19,14 +19,27 @@
         </c:choose>
         <b class="space-name"><c:out value="${owner.nickname}"/></b>
         <span class="tiny muted">@<c:out value="${owner.username}"/></span>
-        <div class="space-idcard-badges">
-            <c:choose>
-                <c:when test="${isOwner}">
+        <c:choose>
+            <c:when test="${isOwner}">
+                <details class="space-edit">
+                    <summary class="btn btn-sm btn-ghost">✎ 编辑资料 <span>⌄</span></summary>
+                    <form class="space-edit-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
+                        <input type="hidden" name="action" value="saveProfile">
+                        <input type="hidden" name="id" value="${ownerId}">
+                        <label class="tiny muted">昵称</label>
+                        <input class="input" type="text" name="nickname" maxlength="20"
+                               value="${fn:escapeXml(owner.nickname)}" placeholder="起一个昵称" required>
+                        <label class="tiny muted">头像（jpg / png / gif / webp，≤5MB）</label>
+                        <input class="input" type="file" name="avatar" accept="image/*">
+                        <button class="btn btn-sm btn-primary" type="submit">保存资料</button>
+                    </form>
                     <c:if test="${owner.role == 'ADMIN'}">
-                        <span class="badge badge-accent">管理员</span>
+                        <a class="link space-admin-link" href="${ctx}/admin/dashboard">进入后台 →</a>
                     </c:if>
-                </c:when>
-                <c:otherwise>
+                </details>
+            </c:when>
+            <c:otherwise>
+                <div class="space-idcard-badges">
                     <a class="btn btn-sm btn-primary space-dm-btn" href="${ctx}/message?to=${ownerId}">
                         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
                              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -35,30 +48,9 @@
                         </svg>
                         发私信
                     </a>
-                </c:otherwise>
-            </c:choose>
-        </div>
-        <span class="tiny muted">加入于 <fmt:formatDate value="${owner.createTime}" pattern="yyyy-MM-dd"/></span>
-        <c:if test="${isOwner}">
-            <div class="space-idcard-actions">
-                <c:if test="${owner.role == 'ADMIN'}">
-                    <a class="btn btn-sm btn-ghost" href="${ctx}/admin/dashboard">进入后台</a>
-                </c:if>
-            </div>
-            <details class="space-edit">
-                <summary class="btn btn-sm btn-ghost">✎ 编辑资料</summary>
-                <form class="space-edit-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
-                    <input type="hidden" name="action" value="saveProfile">
-                    <input type="hidden" name="id" value="${ownerId}">
-                    <label class="tiny muted">昵称</label>
-                    <input class="input" type="text" name="nickname" maxlength="20"
-                           value="${fn:escapeXml(owner.nickname)}" placeholder="起一个昵称" required>
-                    <label class="tiny muted">头像（jpg / png / gif / webp，≤5MB）</label>
-                    <input class="input" type="file" name="avatar" accept="image/*">
-                    <button class="btn btn-sm btn-primary" type="submit">保存资料</button>
-                </form>
-            </details>
-        </c:if>
+                </div>
+            </c:otherwise>
+        </c:choose>
     </div>
 
     <nav class="space-card space-side-nav">
@@ -72,68 +64,62 @@
         <a class="${spacePage eq 'projects' ? 'on' : ''}" href="${ctx}/space/projects?id=${ownerId}"><span>🚀</span>项目</a>
         <a class="${spacePage eq 'life' ? 'on' : ''}" href="${ctx}/space/life?id=${ownerId}"><span>🎮</span>生活</a>
         <a class="${spacePage eq 'archive' ? 'on' : ''}" href="${ctx}/space/archive?id=${ownerId}"><span>🗂</span>归档</a>
-    </nav>
 
-    <c:if test="${isOwner}">
-        <div class="space-card space-tools">
-            <div class="space-tools-head">
-                <b>空间装扮</b>
-                <span class="tiny muted">仅自己可见</span>
+        <c:if test="${isOwner}">
+            <div class="space-bg-actions">
+                <c:choose>
+                    <c:when test="${empty bg.bgUrl}">
+                        <form method="post" action="${spaceAction}" enctype="multipart/form-data">
+                            <input type="hidden" name="action" value="uploadBg">
+                            <input type="hidden" name="target" value="page">
+                            <input type="file" name="bg" accept="image/*" required hidden data-auto-upload>
+                            <button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">🖼 页面背景</button>
+                        </form>
+                    </c:when>
+                    <c:otherwise>
+                        <form method="post" action="${spaceAction}">
+                            <input type="hidden" name="action" value="clearBg">
+                            <input type="hidden" name="target" value="page">
+                            <button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">↶ 恢复背景</button>
+                        </form>
+                    </c:otherwise>
+                </c:choose>
+
+                <c:choose>
+                    <c:when test="${empty bg.boxBgUrl}">
+                        <form method="post" action="${spaceAction}" enctype="multipart/form-data">
+                            <input type="hidden" name="action" value="uploadBg">
+                            <input type="hidden" name="target" value="box">
+                            <input type="file" name="bg" accept="image/*" required hidden data-auto-upload>
+                            <button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">🧩 框背景</button>
+                        </form>
+                    </c:when>
+                    <c:otherwise>
+                        <form method="post" action="${spaceAction}">
+                            <input type="hidden" name="action" value="clearBg">
+                            <input type="hidden" name="target" value="box">
+                            <button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">↶ 恢复框背景</button>
+                        </form>
+                    </c:otherwise>
+                </c:choose>
             </div>
-            <form class="space-tool-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
-                <input type="hidden" name="action" value="uploadBg">
-                <input type="hidden" name="target" value="page">
-                <span class="tool-caption">页面背景</span>
-                <label class="tool-file">
-                    <input type="file" name="bg" accept="image/*" required>
-                    <span class="tool-file-btn">选择图片</span>
-                    <span class="tool-file-name">未选择文件</span>
-                </label>
-                <button class="btn btn-sm btn-primary btn-block" type="submit">上传页面背景</button>
-            </form>
-            <c:if test="${not empty bg.bgUrl}">
-                <form class="tool-reset" method="post" action="${spaceAction}">
-                    <input type="hidden" name="action" value="clearBg">
-                    <input type="hidden" name="target" value="page">
-                    <button class="link-btn" type="submit">恢复默认页面背景</button>
-                </form>
-            </c:if>
-            <div class="tool-sep"></div>
-            <form class="space-tool-form" method="post" action="${spaceAction}" enctype="multipart/form-data">
-                <input type="hidden" name="action" value="uploadBg">
-                <input type="hidden" name="target" value="box">
-                <span class="tool-caption">内容框背景</span>
-                <label class="tool-file">
-                    <input type="file" name="bg" accept="image/*" required>
-                    <span class="tool-file-btn">选择图片</span>
-                    <span class="tool-file-name">未选择文件</span>
-                </label>
-                <button class="btn btn-sm btn-primary btn-block" type="submit">上传内容框背景</button>
-            </form>
-            <c:if test="${not empty bg.boxBgUrl}">
-                <form class="tool-reset" method="post" action="${spaceAction}">
-                    <input type="hidden" name="action" value="clearBg">
-                    <input type="hidden" name="target" value="box">
-                    <button class="link-btn" type="submit">恢复默认内容框背景</button>
-                </form>
-            </c:if>
-        </div>
-    </c:if>
+        </c:if>
+    </nav>
 </aside>
 
 <script>
+    document.addEventListener('click', function (e) {
+        var trigger = e.target.closest ? e.target.closest('[data-file-trigger]') : null;
+        if (!trigger || !trigger.form) { return; }
+        var input = trigger.form.querySelector('[data-auto-upload]');
+        if (input) { input.click(); }
+    });
+
     document.addEventListener('change', function (e) {
         var input = e.target;
-        if (!input || input.type !== 'file') {
-            return;
-        }
-        var label = input.closest('.tool-file');
-        if (!label) {
-            return;
-        }
-        var name = label.querySelector('.tool-file-name');
-        if (name) {
-            name.textContent = input.files && input.files.length ? input.files[0].name : '未选择文件';
+        if (!input.matches('[data-auto-upload]')) { return; }
+        if (input.files && input.files.length && input.form) {
+            input.form.submit();
         }
     });
 </script>

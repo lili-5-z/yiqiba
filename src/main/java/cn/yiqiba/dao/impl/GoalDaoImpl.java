@@ -140,6 +140,36 @@ public class GoalDaoImpl extends BaseDao implements GoalDao {
     }
 
     @Override
+    public int updateRoomId(long goalId, long roomId) {
+        try {
+            return qr.update("UPDATE goal SET room_id=? WHERE goal_id=?", roomId, goalId);
+        } catch (Exception e) {
+            throw new RuntimeException("关联目标房间失败", e);
+        }
+    }
+
+    @Override
+    public boolean isNudgeMuted(long goalId, long userId) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM goal_member WHERE goal_id=? AND user_id=? AND nudge_muted=1",
+                    new ScalarHandler<Long>(), goalId, userId);
+            return n != null && n > 0;
+        } catch (Exception e) {
+            throw new RuntimeException("查询提醒设置失败", e);
+        }
+    }
+
+    @Override
+    public int updateNudgeMuted(long goalId, long userId, boolean muted) {
+        try {
+            return qr.update("UPDATE goal_member SET nudge_muted=? WHERE goal_id=? AND user_id=?",
+                    muted ? 1 : 0, goalId, userId);
+        } catch (Exception e) {
+            throw new RuntimeException("更新提醒设置失败", e);
+        }
+    }
+
+    @Override
     public int countAll() {
         try {
             Long n = qr.query("SELECT COUNT(*) FROM goal", new ScalarHandler<Long>());

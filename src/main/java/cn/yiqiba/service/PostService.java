@@ -77,6 +77,91 @@ public class PostService {
         return postId;
     }
 
+    /**
+     * 编辑动态：仅作者本人可操作。标题与正文重新过敏感词，
+     * 只有原本已通过审核且本次未命中低危词的才保持展示，其余回到待审核。
+     */
+    public void update(long postId, long userId, String title, String category, String tags, String content,
+                       String mediaUrl, String mediaType,
+                       String attachmentUrl, String attachmentName,
+                       long roomId, boolean removeMedia, boolean removeAttachment) throws BusinessException {
+        Post post = postDao.findById(postId);
+        if (post == null) {
+            throw new BusinessException("动态不存在或已被删除");
+        }
+        if (post.getUserId() == null || post.getUserId().longValue() != userId) {
+            throw new BusinessException("只能编辑自己发布的动态");
+        }
+
+        String safeTitle = title == null ? "" : title.trim();
+        if (safeTitle.length() < 2 || safeTitle.length() > 100) {
+            throw new BusinessException("标题需为 2-100 字");
+        }
+        String rawContent = content == null ? "" : content.trim();
+        String plain = HtmlSanitizer.toPlainText(rawContent);
+        if (plain.length() < 10) {
+            throw new BusinessException("正文至少 10 个字");
+        }
+        if (plain.length() > 50000) {
+            throw new BusinessException("正文不能超过 50000 字");
+        }
+        String safeCategory = category == null ? "" : category.trim();
+        if (safeCategory.length() > 40) {
+            safeCategory = safeCategory.substring(0, 40);
+        }
+        String safeTags = normalizeTags(tags);
+
+        Dfa.Result scan = ServiceFactory.sensitive().check(safeTitle + "\n" + plain);
+        if (scan.isHigh()) {
+            throw new BusinessException("内容含高危敏感词，无法保存");
+        }
+        if (scan.isMedium()) {
+            safeTitle = ServiceFactory.sensitive().check(safeTitle).getMasked();
+            rawContent = ServiceFactory.sensitive().check(rawContent).getMasked();
+        }
+        String status = "APPROVED".equals(post.getStatus()) && scan.getLevel() != Dfa.LEVEL_LOW
+                ? "APPROVED" : "PENDING";
+
+        // 房间只由标签自动匹配；匹配不到时保留原有房间，避免编辑后关联被意外清空
+        Long resolvedRoom = resolveRoom(userId, roomId, safeTags);
+        post.setRoomId(resolvedRoom != null ? resolvedRoom : post.getRoomId());
+        post.setTitle(safeTitle);
+        post.setCategory(safeCategory.isEmpty() ? null : safeCategory);
+        post.setTags(safeTags.isEmpty() ? null : safeTags);
+        post.setContent(HtmlSanitizer.clean(rawContent));
+        if (removeMedia) {
+            post.setMediaUrl(null);
+            post.setMediaType(null);
+        } else if (mediaUrl != null && !mediaUrl.trim().isEmpty()) {
+            post.setMediaUrl(mediaUrl);
+            post.setMediaType(mediaType);
+        }
+        if (removeAttachment) {
+            post.setAttachmentUrl(null);
+            post.setAttachmentName(null);
+        } else if (attachmentUrl != null && !attachmentUrl.trim().isEmpty()) {
+            post.setAttachmentUrl(attachmentUrl);
+            post.setAttachmentName(attachmentName);
+        }
+        post.setStatus(status);
+        post.setRejectReason(null);
+        post.setAuditTime(null);
+        postDao.update(post);
+    }
+
+    /** 删除动态：作者本人可删除，管理员保留删除权限；评论、点赞、收藏一并清理。 */
+    public void delete(long postId, long userId, boolean admin) throws BusinessException {
+        Post post = postDao.findById(postId);
+        if (post == null) {
+            throw new BusinessException("动态不存在或已被删除");
+        }
+        boolean author = post.getUserId() != null && post.getUserId().longValue() == userId;
+        if (!author && !admin) {
+            throw new BusinessException("只能删除自己发布的动态");
+        }
+        postDao.deletePost(postId);
+    }
+
     /** 逗号分隔去重，最多 5 个标签。 */
     private String normalizeTags(String tags) throws BusinessException {
         if (tags == null || tags.trim().isEmpty()) {
@@ -186,6 +271,13 @@ public class PostService {
             }
         }
         post.put("tagList", tagList);
+        if (viewer != null) {
+            post.put("my_like", postDao.hasPostLiked(postId, viewer.getUserId()) ? 1 : 0);
+            post.put("my_favorite", postDao.hasPostFavorited(postId, viewer.getUserId()) ? 1 : 0);
+        } else {
+            post.put("my_like", 0);
+            post.put("my_favorite", 0);
+        }
         return post;
     }
 
@@ -223,13 +315,14 @@ public class PostService {
     }
 
     /** 评论置顶：仅动态作者或管理员可操作，同一动态同时只保留一条置顶。 */
-    public void pinComment(long postId, long commentId, long userId, boolean admin, boolean pinned)
+    /** 置顶评论：仅动态作者本人可操作，管理员也不具备该权限。 */
+    public void pinComment(long postId, long commentId, long userId, boolean pinned)
             throws BusinessException {
         Post post = postDao.findById(postId);
         if (post == null) {
             throw new BusinessException("动态不存在");
         }
-        if (!admin && (post.getUserId() == null || post.getUserId().longValue() != userId)) {
+        if (post.getUserId() == null || post.getUserId().longValue() != userId) {
             throw new BusinessException("只有动态作者可以置顶评论");
         }
         Map<String, Object> comment = postDao.findComment(commentId);
@@ -285,6 +378,58 @@ public class PostService {
 
     public Map<String, Object> comment(long commentId) {
         return postDao.findComment(commentId);
+    }
+
+    /** 动态点赞/取消点赞，返回最新状态与总数。 */
+    public Map<String, Object> togglePostLike(long postId, long userId) throws BusinessException {
+        requireApprovedPost(postId);
+        boolean liked = postDao.hasPostLiked(postId, userId);
+        if (liked) {
+            postDao.removePostLike(postId, userId);
+        } else {
+            postDao.addPostLike(postId, userId);
+        }
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("liked", !liked);
+        data.put("count", postDao.countPostLikes(postId));
+        return data;
+    }
+
+    /** 动态收藏/取消收藏，返回最新状态与总数。 */
+    public Map<String, Object> togglePostFavorite(long postId, long userId) throws BusinessException {
+        requireApprovedPost(postId);
+        boolean favorited = postDao.hasPostFavorited(postId, userId);
+        if (favorited) {
+            postDao.removePostFavorite(postId, userId);
+        } else {
+            postDao.addPostFavorite(postId, userId);
+        }
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("favorited", !favorited);
+        data.put("count", postDao.countPostFavorites(postId));
+        return data;
+    }
+
+    /** 我收藏的动态（仅已通过审核）。 */
+    public List<Map<String, Object>> myFavorites(long userId) {
+        return postDao.listFavorites(userId, 60);
+    }
+
+    /** 我点赞过的动态 ID 集合，列表渲染时批量标记。 */
+    public java.util.Set<Long> likedPostIds(long userId) {
+        return postDao.likedPostIds(userId);
+    }
+
+    /** 我收藏过的动态 ID 集合，列表渲染时批量标记。 */
+    public java.util.Set<Long> favoritedPostIds(long userId) {
+        return postDao.favoritedPostIds(userId);
+    }
+
+    private void requireApprovedPost(long postId) throws BusinessException {
+        Post post = postDao.findById(postId);
+        if (post == null || !"APPROVED".equals(post.getStatus())) {
+            throw new BusinessException("动态不存在或尚未通过审核");
+        }
     }
 
     public List<Map<String, Object>> listApproved() {

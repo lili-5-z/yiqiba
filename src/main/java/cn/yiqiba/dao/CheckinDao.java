@@ -13,6 +13,8 @@ public interface CheckinDao {
 
     boolean existsToday(long goalId, long userId);
 
+    boolean existsOn(long goalId, long userId, String date);
+
     int maxStreak(long goalId, long userId);
 
     int totalDays(long goalId, long userId);

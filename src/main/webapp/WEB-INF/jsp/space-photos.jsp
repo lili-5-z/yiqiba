@@ -41,7 +41,9 @@
                                     </a>
                                     <figcaption>
                                         <span class="small"><c:out value="${empty p.description ? '（无描述）' : p.description}"/></span>
-                                        <span class="tiny ${p.publicFlag ? 'tag-ok' : 'tag-secret'}">${p.publicFlag ? '🌍 公开' : '🔒 私密'}</span>
+                                        <c:if test="${isOwner}">
+                                            <span class="tiny ${p.publicFlag ? 'tag-ok' : 'tag-secret'}">${p.publicFlag ? '🌍 公开' : '🔒 私密'}</span>
+                                        </c:if>
                                         <c:if test="${isOwner}">
                                             <span class="photo-ops">
                                                 <form method="post" action="${ctx}/space/photos">

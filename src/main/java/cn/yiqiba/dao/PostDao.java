@@ -8,6 +8,12 @@ import java.util.Map;
 public interface PostDao {
     long insert(Post post);
 
+    /** 编辑动态：更新可编辑字段与审核状态。 */
+    int update(Post post);
+
+    /** 删除动态：先清理评论点赞与评论，再删除动态本身。 */
+    int deletePost(long postId);
+
     Post findById(long postId);
 
     /** 详情：附带作者昵称、头像与关联房间标题。 */
@@ -54,4 +60,31 @@ public interface PostDao {
     int countLikes(long commentId);
 
     int countComments(long postId);
+
+    // ---- 动态点赞 ----
+    boolean hasPostLiked(long postId, long userId);
+
+    int addPostLike(long postId, long userId);
+
+    int removePostLike(long postId, long userId);
+
+    int countPostLikes(long postId);
+
+    // ---- 动态收藏 ----
+    boolean hasPostFavorited(long postId, long userId);
+
+    int addPostFavorite(long postId, long userId);
+
+    int removePostFavorite(long postId, long userId);
+
+    int countPostFavorites(long postId);
+
+    /** 我收藏的已通过动态，按收藏时间倒序。 */
+    List<Map<String, Object>> listFavorites(long userId, int limit);
+
+    /** 某用户点赞过的动态 ID，用于列表批量标记状态。 */
+    java.util.Set<Long> likedPostIds(long userId);
+
+    /** 某用户收藏过的动态 ID，用于列表批量标记状态。 */
+    java.util.Set<Long> favoritedPostIds(long userId);
 }

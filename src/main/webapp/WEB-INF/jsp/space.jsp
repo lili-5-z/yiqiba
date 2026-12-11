@@ -30,26 +30,43 @@
                 </div>
 
                 <div class="space-card space-music">
-                    <b class="tiny muted">背景音乐</b>
                     <c:choose>
                         <c:when test="${not empty music}">
-                            <div class="space-music-title"><c:out value="${music.musicTitle}"/></div>
-                            <audio controls preload="none" src="${ctx}${music.musicUrl}"></audio>
-                            <c:if test="${isOwner}">
-                                <form method="post" action="${ctx}/space" data-confirm="确定删除背景音乐？">
-                                    <input type="hidden" name="action" value="deleteMusic">
-                                    <button class="btn btn-sm btn-ghost" type="submit">删除音乐</button>
-                                </form>
-                            </c:if>
+                            <div class="space-music-player" data-space-player>
+                                <button class="space-music-toggle" type="button" data-music-toggle aria-label="播放背景音乐">
+                                    <svg data-icon-play viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+                                    <svg data-icon-pause viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" hidden><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>
+                                </button>
+                                <div class="space-music-track">
+                                    <div class="space-music-line">
+                                        <span class="space-music-title"><c:out value="${music.musicTitle}"/></span>
+                                        <span class="space-music-time num" data-music-time>00:00 / 00:00</span>
+                                    </div>
+                                    <input class="space-music-progress" type="range" min="0" max="1000" value="0"
+                                           step="1" data-music-progress aria-label="音乐播放进度">
+                                </div>
+                                <span class="space-music-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                                <c:if test="${isOwner}">
+                                    <form class="space-music-remove" method="post" action="${ctx}/space" data-confirm="确定删除背景音乐？">
+                                        <input type="hidden" name="action" value="deleteMusic">
+                                        <button class="space-music-delete" type="submit" title="删除音乐" aria-label="删除音乐">×</button>
+                                    </form>
+                                </c:if>
+                                <audio controls preload="metadata" src="${ctx}${music.musicUrl}" data-music-audio></audio>
+                            </div>
                         </c:when>
                         <c:when test="${isOwner}">
-                            <form method="post" action="${ctx}/space" enctype="multipart/form-data" class="space-tool-form">
-                                <input type="hidden" name="action" value="uploadMusic">
-                                <input type="file" name="music" accept="audio/*" required>
-                                <button class="btn btn-sm btn-primary" type="submit">上传音乐</button>
-                            </form>
+                            <div class="space-music-empty">
+                                <span>♫ 还没有背景音乐</span>
+                                <form method="post" action="${ctx}/space" enctype="multipart/form-data">
+                                    <input type="hidden" name="action" value="uploadMusic">
+                                    <input type="file" name="music" accept="audio/*" required hidden data-auto-upload>
+                                    <button class="space-music-upload" type="button" data-file-trigger>上传音乐</button>
+                                </form>
+                            </div>
                         </c:when>
                         <c:otherwise>
+                            <b class="tiny muted">背景音乐</b>
                             <span class="small muted">主人还没有上传背景音乐。</span>
                         </c:otherwise>
                     </c:choose>
@@ -58,22 +75,15 @@
 
             <c:choose>
                 <c:when test="${isOwner}">
-                    <div class="stat-strip">
-                        <div class="stat-box"><b class="num">${focusStats.today}</b><span>今日专注（分钟）</span></div>
-                        <div class="stat-box"><b class="num">${focusStats.continuous}</b><span>连续专注（天）</span></div>
-                        <div class="stat-box"><b class="num">${focusStats.total}</b><span>累计专注（分钟）</span></div>
-                        <div class="stat-box"><b class="num">${fn:length(myPosts)}</b><span>我的发布</span></div>
-                    </div>
-
                     <div class="card" data-tabs>
                         <div class="tabs">
-                            <button class="tab-btn active" data-tab="rooms" type="button">我的自习室</button>
+                            <button class="tab-btn active" data-tab="notes" type="button">我的发布</button>
+                            <button class="tab-btn" data-tab="rooms" type="button">我的自习室</button>
                             <button class="tab-btn" data-tab="goals" type="button">我的目标</button>
-                            <button class="tab-btn" data-tab="notes" type="button">我的发布</button>
                             <button class="tab-btn" data-tab="records" type="button">专注记录</button>
                         </div>
 
-                        <div class="tab-panel active" data-panel="rooms">
+                        <div class="tab-panel" data-panel="rooms">
                             <c:choose>
                                 <c:when test="${empty myRooms}">
                                     <div class="empty"><span class="emoji">🪑</span>还没有加入自习室<br><a class="link" href="${ctx}/room/list">去逛逛 →</a></div>
@@ -120,7 +130,7 @@
                             </c:choose>
                         </div>
 
-                        <div class="tab-panel" data-panel="notes">
+                        <div class="tab-panel active" data-panel="notes">
                             <c:choose>
                                 <c:when test="${empty myPosts}">
                                     <div class="empty"><span class="emoji">✍️</span>还没有发布动态<br><a class="link" href="${ctx}/discover?action=create">去发布 →</a></div>
@@ -178,21 +188,148 @@
 
                 </c:when>
                 <c:otherwise>
-                    <div class="card space-visitor">
-                        <div class="card-title"><h3>🌿 <c:out value="${owner.nickname}"/> 的空间</h3></div>
-                        <p class="muted small">
-                            这里记录了 TA 的生活点滴。去
-                            <a class="link" href="${ctx}/space/photos?id=${ownerId}">照片墙</a>、
-                            <a class="link" href="${ctx}/space/moments?id=${ownerId}">说说</a>、
-                            <a class="link" href="${ctx}/space/projects?id=${ownerId}">项目</a>、
-                            <a class="link" href="${ctx}/space/life?id=${ownerId}">生活</a> 逛逛吧，
-                            也可以在 <a class="link" href="${ctx}/space/messages?id=${ownerId}">留言板</a> 留下一句话。
-                        </p>
+                    <div class="space-card space-visitor">
+                        <section class="space-visitor-block">
+                            <div class="space-visitor-head">
+                                <h3>✍️ 发布的动态</h3>
+                                <span class="tiny muted">${fn:length(myPosts)} 条</span>
+                            </div>
+                            <c:choose>
+                                <c:when test="${empty myPosts}">
+                                    <div class="space-visitor-empty">还没有公开动态。</div>
+                                </c:when>
+                                <c:otherwise>
+                                    <div class="space-visitor-list">
+                                        <c:forEach var="p" items="${myPosts}">
+                                            <a class="space-visitor-item" href="${ctx}/discover?action=detail&id=${p.post_id}">
+                                                <span class="space-visitor-item-title"><c:out value="${p.title}"/></span>
+                                                <span class="space-visitor-meta">
+                                                    <c:if test="${not empty p.category}"><span class="post-cat"><c:out value="${p.category}"/></span></c:if>
+                                                    <span><fmt:formatDate value="${p.create_time}" pattern="yyyy-MM-dd"/></span>
+                                                    <span>💬 ${p.comment_count}</span>
+                                                </span>
+                                            </a>
+                                        </c:forEach>
+                                    </div>
+                                </c:otherwise>
+                            </c:choose>
+                        </section>
+
+                        <div class="space-visitor-split">
+                            <section class="space-visitor-block">
+                                <div class="space-visitor-head">
+                                    <h3>🪑 参与的房间</h3>
+                                    <span class="tiny muted">${fn:length(myRooms)} 个</span>
+                                </div>
+                                <c:choose>
+                                    <c:when test="${empty myRooms}">
+                                        <div class="space-visitor-empty">还没有公开房间。</div>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <div class="space-visitor-list">
+                                            <c:forEach var="r" items="${myRooms}">
+                                                <a class="space-visitor-item" href="${ctx}/room/detail?id=${r.room_id}">
+                                                    <span class="space-visitor-item-title"><c:out value="${r.title}"/></span>
+                                                    <span class="space-visitor-meta">
+                                                        <span>${r.member_count}/${r.max_members} 人</span>
+                                                        <span><fmt:formatDate value="${r.update_time}" pattern="MM-dd"/></span>
+                                                    </span>
+                                                </a>
+                                            </c:forEach>
+                                        </div>
+                                    </c:otherwise>
+                                </c:choose>
+                            </section>
+
+                            <section class="space-visitor-block">
+                                <div class="space-visitor-head">
+                                    <h3>🎯 参与的目标</h3>
+                                    <span class="tiny muted">${fn:length(myGoals)} 个</span>
+                                </div>
+                                <c:choose>
+                                    <c:when test="${empty myGoals}">
+                                        <div class="space-visitor-empty">还没有参与目标。</div>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <div class="space-visitor-list">
+                                            <c:forEach var="g" items="${myGoals}">
+                                                <a class="space-visitor-item" href="${ctx}/goal/detail?id=${g.goal_id}">
+                                                    <span class="space-visitor-item-title"><c:out value="${g.title}"/></span>
+                                                    <span class="space-visitor-meta">
+                                                        <span>${g.member_count} 人参与</span>
+                                                        <span><fmt:formatDate value="${g.end_date}" pattern="MM-dd"/> 截止</span>
+                                                    </span>
+                                                </a>
+                                            </c:forEach>
+                                        </div>
+                                    </c:otherwise>
+                                </c:choose>
+                            </section>
+                        </div>
                     </div>
                 </c:otherwise>
             </c:choose>
         </div>
     </div>
 </div>
+
+<script>
+    (function () {
+        var player = document.querySelector('[data-space-player]');
+        if (!player) { return; }
+        var audio = player.querySelector('[data-music-audio]');
+        var toggle = player.querySelector('[data-music-toggle]');
+        var playIcon = player.querySelector('[data-icon-play]');
+        var pauseIcon = player.querySelector('[data-icon-pause]');
+        var time = player.querySelector('[data-music-time]');
+        var progress = player.querySelector('[data-music-progress]');
+
+        function formatTime(seconds) {
+            if (!isFinite(seconds) || seconds < 0) { seconds = 0; }
+            var minutes = Math.floor(seconds / 60);
+            var remain = Math.floor(seconds % 60);
+            return (minutes < 10 ? '0' : '') + minutes + ':' + (remain < 10 ? '0' : '') + remain;
+        }
+
+        function updateProgress() {
+            var duration = audio.duration;
+            var ratio = isFinite(duration) && duration > 0 ? audio.currentTime / duration : 0;
+            time.textContent = formatTime(audio.currentTime) + ' / ' + formatTime(duration);
+            progress.value = Math.round(ratio * 1000);
+            progress.style.setProperty('--progress', (ratio * 100) + '%');
+        }
+
+        function syncPlaying() {
+            var playing = !audio.paused && !audio.ended;
+            playIcon.hidden = playing;
+            pauseIcon.hidden = !playing;
+            toggle.setAttribute('aria-label', playing ? '暂停背景音乐' : '播放背景音乐');
+            player.classList.toggle('playing', playing);
+        }
+
+        toggle.addEventListener('click', function () {
+            if (audio.paused) {
+                var attempt = audio.play();
+                if (attempt && attempt.catch) { attempt.catch(function () {}); }
+            } else {
+                audio.pause();
+            }
+        });
+        progress.addEventListener('input', function () {
+            if (isFinite(audio.duration) && audio.duration > 0) {
+                audio.currentTime = Number(progress.value) / 1000 * audio.duration;
+            }
+        });
+        audio.addEventListener('loadedmetadata', updateProgress);
+        audio.addEventListener('durationchange', updateProgress);
+        audio.addEventListener('timeupdate', updateProgress);
+        audio.addEventListener('play', syncPlaying);
+        audio.addEventListener('pause', syncPlaying);
+        audio.addEventListener('ended', syncPlaying);
+        player.classList.add('is-custom');
+        updateProgress();
+        syncPlaying();
+    })();
+</script>
 
 <%@ include file="common/foot.jspf" %>

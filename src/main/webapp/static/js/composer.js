@@ -64,6 +64,51 @@
         try { input.setSelectionRange(pos, pos); } catch (ignored) { /* 部分浏览器不支持 */ }
     }
 
+    /* 图片点击查看原图：评论、动态、私信、房间聊天的图片统一走同一层遮罩。 */
+    var ZOOM_SELECTOR = '.comment-image, .post-media, .detail-media, .chat-media-image, .room-chat-image';
+    var lightboxOpen = false;
+
+    function openLightbox(src, alt) {
+        if (!src || lightboxOpen) { return; }
+        lightboxOpen = true;
+        var mask = node('div', 'image-lightbox');
+        var img = node('img');
+        img.src = src;
+        img.alt = alt || '查看原图';
+        var close = node('button', 'image-lightbox-close', '×');
+        close.type = 'button';
+        close.title = '关闭（Esc）';
+        mask.appendChild(img);
+        mask.appendChild(close);
+        mask.appendChild(node('div', 'image-lightbox-tip', '点击任意处或按 Esc 关闭'));
+        document.body.appendChild(mask);
+        document.body.style.overflow = 'hidden';
+
+        function shut() {
+            lightboxOpen = false;
+            document.body.style.overflow = '';
+            mask.remove();
+            document.removeEventListener('keydown', onKey);
+        }
+        function onKey(evt) {
+            if (evt.key === 'Escape') { shut(); }
+        }
+        mask.addEventListener('click', shut);
+        document.addEventListener('keydown', onKey);
+    }
+
+    function bindLightbox() {
+        if (document._yqbLightboxBound) { return; }
+        document._yqbLightboxBound = true;
+        document.addEventListener('click', function (evt) {
+            var target = evt.target;
+            if (!target || target.tagName !== 'IMG') { return; }
+            if (!target.matches || !target.matches(ZOOM_SELECTOR)) { return; }
+            evt.preventDefault();
+            openLightbox(target.currentSrc || target.src, target.alt);
+        });
+    }
+
     function fileSize(bytes) {
         if (bytes >= 1048576) { return (bytes / 1048576).toFixed(1) + ' MB'; }
         return Math.max(1, Math.round(bytes / 1024)) + ' KB';
@@ -143,14 +188,23 @@
 
         if (emojiBtn && input) {
             var panel = buildEmojiPanel(root, input);
+            panel.hidden = true;
             root.appendChild(panel);
             emojiBtn.addEventListener('click', function (evt) {
                 evt.stopPropagation();
                 panel.hidden = !panel.hidden;
+                emojiBtn.classList.toggle('active', !panel.hidden);
             });
             document.addEventListener('click', function (evt) {
                 if (!panel.hidden && !panel.contains(evt.target) && evt.target !== emojiBtn) {
                     panel.hidden = true;
+                    emojiBtn.classList.remove('active');
+                }
+            });
+            document.addEventListener('keydown', function (evt) {
+                if (evt.key === 'Escape' && !panel.hidden) {
+                    panel.hidden = true;
+                    emojiBtn.classList.remove('active');
                 }
             });
         }
@@ -317,11 +371,13 @@
         build: buildFormData,
         hasContent: hasContent,
         reset: reset,
-        prompt: prompt
+        prompt: prompt,
+        zoom: openLightbox
     };
 
     function boot() {
         Array.prototype.forEach.call(document.querySelectorAll('[data-composer]'), init);
+        bindLightbox();
     }
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', boot);

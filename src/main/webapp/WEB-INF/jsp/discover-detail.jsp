@@ -77,10 +77,33 @@
                 <span class="post-file-op">下载</span>
             </a>
         </c:if>
+        <div class="detail-actions">
+            <button class="post-act ${post.my_like > 0 ? 'active' : ''}" type="button"
+                    data-post-like="${post.post_id}" title="点赞">
+                <span class="post-act-ico" data-like-ico>${post.my_like > 0 ? '❤️' : '🤍'}</span>
+                <span data-like-count>${post.like_count}</span>
+            </button>
+            <button class="post-act ${post.my_favorite > 0 ? 'active' : ''}" type="button"
+                    data-post-favorite="${post.post_id}" title="收藏">
+                <span class="post-act-ico" data-favorite-ico>${post.my_favorite > 0 ? '⭐' : '☆'}</span>
+                <span data-favorite-count>${post.favorite_count}</span>
+            </button>
+            <span class="post-comment-count">💬 ${fn:length(comments)}</span>
+
+            <c:if test="${not empty sessionScope.loginUser and sessionScope.loginUser.userId == post.user_id}">
+                <div class="detail-owner-acts">
+                    <a class="btn btn-ghost btn-sm" href="${ctx}/discover?action=edit&id=${post.post_id}">编辑</a>
+                    <button class="btn btn-danger btn-sm" type="button"
+                            id="post-delete" data-post-id="${post.post_id}">删除</button>
+                </div>
+            </c:if>
+        </div>
     </article>
 
     <section class="card detail-comments">
-        <c:set var="canPin" value="${not empty sessionScope.loginUser and (sessionScope.loginUser.userId == post.user_id or sessionScope.loginUser.role == 'ADMIN')}"/>
+        <c:set var="isPostAuthor" value="${not empty sessionScope.loginUser and sessionScope.loginUser.userId == post.user_id}"/>
+        <c:set var="isAdmin" value="${not empty sessionScope.loginUser and sessionScope.loginUser.role == 'ADMIN'}"/>
+        <c:set var="canPin" value="${isPostAuthor}"/>
         <h3 class="section-title" style="margin-top:0;">💬 评论 <span class="num">${fn:length(comments)}</span></h3>
 
         <c:choose>
@@ -90,7 +113,7 @@
             <c:otherwise>
                 <div class="comment-list" id="commentList">
                     <c:forEach var="cm" items="${comments}">
-                        <c:set var="canDelete" value="${canPin or (not empty sessionScope.loginUser and sessionScope.loginUser.userId == cm.user_id)}"/>
+                        <c:set var="canDelete" value="${isPostAuthor or isAdmin or (not empty sessionScope.loginUser and sessionScope.loginUser.userId == cm.user_id)}"/>
                         <div class="comment-item ${cm.pinned ? 'pinned' : ''}" data-comment-id="${cm.comment_id}">
                             <a class="comment-avatar" href="${ctx}/space?id=${cm.user_id}">
                                 <c:choose>
@@ -188,6 +211,13 @@
 </div>
 
 <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        window.YQB.bindPostActions({
+            guest: ${empty sessionScope.loginUser},
+            loginUrl: '${ctx}/login?redirect=%2Fdiscover%3Faction%3Ddetail%26id%3D${post.post_id}'
+        });
+    });
+
     (function () {
         var postId = '${post.post_id}';
         var form = document.querySelector('.comment-form[data-composer]');
@@ -269,6 +299,32 @@
             }
         });
     })();
+
+    // 作者删除自己的动态
+    var deleteBtn = document.getElementById('post-delete');
+    if (deleteBtn) {
+        deleteBtn.addEventListener('click', function () {
+            if (!window.confirm('确定删除这条动态吗？动态下的评论、点赞和收藏会一并删除，且无法恢复。')) {
+                return;
+            }
+            deleteBtn.disabled = true;
+            window.YQB.post('/discover', {
+                action: 'post/delete',
+                postId: deleteBtn.getAttribute('data-post-id')
+            }).then(function (res) {
+                if (res.code === 0) {
+                    window.YQB.toast(res.msg, 'ok');
+                    window.location.href = '${ctx}/discover';
+                } else {
+                    deleteBtn.disabled = false;
+                    window.YQB.toast(res.msg || '删除失败', 'err');
+                }
+            }).catch(function () {
+                deleteBtn.disabled = false;
+                window.YQB.toast('删除失败，请稍后重试', 'err');
+            });
+        });
+    }
 </script>
 
 <%@ include file="common/foot.jspf" %>

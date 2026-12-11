@@ -80,6 +80,10 @@ public class AdminUserService {
                 delete(conn, "DELETE FROM checkin WHERE user_id=?", userId);
                 delete(conn, "DELETE FROM goal_member WHERE user_id=?", userId);
                 delete(conn, "DELETE FROM verify_record WHERE user_id=?", userId);
+                // 互动痕迹：评论点赞、动态点赞、动态收藏均带 user 外键，必须先清理
+                delete(conn, "DELETE FROM post_comment_like WHERE user_id=?", userId);
+                delete(conn, "DELETE FROM post_like WHERE user_id=?", userId);
+                delete(conn, "DELETE FROM post_favorite WHERE user_id=?", userId);
 
                 try (PreparedStatement ps = conn.prepareStatement(
                         "INSERT INTO admin_operation_log(admin_id,action,target_type,target_id,detail) VALUES(?,?,?,?,?)")) {

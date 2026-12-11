@@ -22,6 +22,12 @@
         </c:choose>
     </div>
 
+    <div class="discover-filter">
+        <a class="discover-filter-tab ${not favoritesOnly ? 'active' : ''}" href="${ctx}/discover">全部动态</a>
+        <a class="discover-filter-tab ${favoritesOnly ? 'active' : ''}"
+           href="${ctx}/discover?filter=favorite">⭐ 我的收藏</a>
+    </div>
+
     <c:choose>
         <c:when test="${empty feed}">
             <div class="card">
@@ -102,7 +108,21 @@
                         </c:if>
 
                         <div class="post-card-foot">
-                            <span class="post-comment-count">💬 ${item.commentCount}</span>
+                            <div class="post-actions">
+                                <button class="post-act ${item.liked ? 'active' : ''}" type="button"
+                                        data-post-like="${item.id}" data-liked="${item.liked ? 1 : 0}"
+                                        onclick="event.stopPropagation()" title="点赞">
+                                    <span class="post-act-ico" data-like-ico>${item.liked ? '❤️' : '🤍'}</span>
+                                    <span data-like-count>${item.likeCount}</span>
+                                </button>
+                                <button class="post-act ${item.favorited ? 'active' : ''}" type="button"
+                                        data-post-favorite="${item.id}" data-favorited="${item.favorited ? 1 : 0}"
+                                        onclick="event.stopPropagation()" title="收藏">
+                                    <span class="post-act-ico" data-favorite-ico>${item.favorited ? '⭐' : '☆'}</span>
+                                    <span data-favorite-count>${item.favoriteCount}</span>
+                                </button>
+                                <span class="post-comment-count">💬 ${item.commentCount}</span>
+                            </div>
                             <span class="post-more">阅读全文 →</span>
                         </div>
                     </div>
@@ -111,5 +131,29 @@
         </c:otherwise>
     </c:choose>
 </div>
+
+<c:set var="isGuest" value="${empty sessionScope.loginUser}"/>
+<script>
+    // 发布成功后回到本页：清掉发布页遗留的本地草稿（取消返回时不会触发）
+    try {
+        if (sessionStorage.getItem('yqb.postDraft.submitted')) {
+            sessionStorage.removeItem('yqb.postDraft.submitted');
+            Object.keys(localStorage).forEach(function (key) {
+                if (key.indexOf('yqb.postDraft:') === 0) {
+                    localStorage.removeItem(key);
+                }
+            });
+        }
+    } catch (e) {
+        // 隐私模式下 localStorage 不可用，忽略
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        YQB.bindPostActions({
+            guest: ${isGuest},
+            loginUrl: '${ctx}/login?redirect=%2Fdiscover'
+        });
+    });
+</script>
 
 <%@ include file="common/foot.jspf" %>

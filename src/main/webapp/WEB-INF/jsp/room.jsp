@@ -20,7 +20,7 @@
                             <span class="room-icon" style="width:44px;height:44px;font-size:22px;">🎯</span>
                             <div style="min-width:0;">
                                 <h2 style="font-size:17px;"><c:out value="${room.title}"/></h2>
-                                <small class="muted"><c:out value="${room.owner_name}"/> 的房间</small>
+                                <small class="muted"><a class="name-link" href="${ctx}/space?id=${room.owner_id}" title="进入 TA 的空间"><c:out value="${room.owner_name}"/></a> 的房间</small>
                             </div>
                         </div>
                         <div class="flex gap-6 wrap mb-10">
@@ -120,7 +120,7 @@
                                 <div class="room-chat-list" data-room-chat-list></div>
                                 <form class="room-chat-form composer" data-room-chat-form
                                       enctype="multipart/form-data" data-composer>
-                                    <textarea class="input" maxlength="500" rows="2" data-room-chat-input
+                                    <textarea class="input" name="content" maxlength="500" rows="2" data-room-chat-input
                                               data-composer-input placeholder="和房间里的人说点什么…可发图片、文件或语音"></textarea>
                                     <div class="composer-preview" data-composer-preview hidden></div>
                                     <div class="composer-bar">
@@ -212,7 +212,7 @@
                                                             </c:otherwise>
                                                         </c:choose>
                                                     </span>
-                                                    <span><c:out value="${f.nickname}"/></span>
+                                                    <span><a class="name-link" href="${ctx}/space?id=${f.user_id}" title="进入 TA 的空间"><c:out value="${f.nickname}"/></a></span>
                                                     <span><fmt:formatDate value="${f.create_time}" pattern="MM-dd HH:mm"/></span>
                                                     <span>⬇ ${f.download_count}</span>
                                                 </div>
@@ -299,7 +299,7 @@
                             </div>
                         </div>
                         <div class="meta-grid">
-                            <div class="meta-box"><small>房主</small><b><c:out value="${room.owner_name}"/></b></div>
+                            <div class="meta-box"><small>房主</small><b><a class="name-link" href="${ctx}/space?id=${room.owner_id}" title="进入 TA 的空间"><c:out value="${room.owner_name}"/></a></b></div>
                             <div class="meta-box"><small>成员</small><b class="num">${room.member_count}/${room.max_members}</b></div>
                             <div class="meta-box"><small>开始时间</small><b><fmt:formatDate value="${room.start_time}" pattern="MM-dd HH:mm"/></b></div>
                             <div class="meta-box"><small>结束时间</small><b><fmt:formatDate value="${room.end_time}" pattern="MM-dd HH:mm"/></b></div>
@@ -318,7 +318,7 @@
                             <div class="room-chat-list" data-room-chat-list></div>
                             <form class="room-chat-form composer" data-room-chat-form
                                   enctype="multipart/form-data" data-composer>
-                                <textarea class="input" maxlength="500" rows="2" data-room-chat-input
+                                <textarea class="input" name="content" maxlength="500" rows="2" data-room-chat-input
                                           data-composer-input placeholder="先打个招呼，或发图片、文件、语音…"></textarea>
                                 <div class="composer-preview" data-composer-preview hidden></div>
                                 <div class="composer-bar">
@@ -420,10 +420,10 @@
                         <span class="tt-icon">📖</span>
                         <b class="tt-title"><c:out value="${room.title}"/></b>
                         <span class="badge badge-secondary">${room.status == 'IN_PROGRESS' ? '进行中' : (room.status == 'APPROVED' ? '已发布' : room.status)}</span>
-                        <span class="tt-owner"><c:out value="${room.owner_name}"/> 的房间</span>
+                        <span class="tt-owner"><a class="name-link" href="${ctx}/space?id=${room.owner_id}" title="进入 TA 的空间"><c:out value="${room.owner_name}"/></a> 的房间</span>
                         <span class="tt-dots" title="${room.member_count} 位成员">
                             <c:forEach var="m" items="${members}" begin="0" end="7">
-                                <span class="tt-dot">${fn:substring(m.nickname, 0, 1)}</span>
+                                <a class="tt-dot" href="${ctx}/space?id=${m.user_id}" title="进入 ${fn:escapeXml(m.nickname)} 的空间">${fn:substring(m.nickname, 0, 1)}</a>
                             </c:forEach>
                         </span>
                         <span class="tt-spacer"></span>
@@ -601,10 +601,10 @@
                         <span class="tt-icon">${room.room_type == 'MUSIC' ? '🎧' : (room.room_type == 'VIDEO' ? '🎬' : '📖')}</span>
                         <b class="tt-title"><c:out value="${room.title}"/></b>
                         <span class="badge badge-secondary">${room.status == 'IN_PROGRESS' ? '进行中' : (room.status == 'APPROVED' ? '已发布' : room.status)}</span>
-                        <span class="tt-owner"><c:out value="${room.owner_name}"/> 的房间</span>
+                        <span class="tt-owner"><a class="name-link" href="${ctx}/space?id=${room.owner_id}" title="进入 TA 的空间"><c:out value="${room.owner_name}"/></a> 的房间</span>
                         <span class="tt-dots" title="${room.member_count} 位成员">
                             <c:forEach var="m" items="${members}" begin="0" end="7">
-                                <span class="tt-dot">${fn:substring(m.nickname, 0, 1)}</span>
+                                <a class="tt-dot" href="${ctx}/space?id=${m.user_id}" title="进入 ${fn:escapeXml(m.nickname)} 的空间">${fn:substring(m.nickname, 0, 1)}</a>
                             </c:forEach>
                         </span>
                         <span class="tt-spacer"></span>
@@ -2333,7 +2333,12 @@
                 rowEl.className = 'room-chat-row' + (String(row.user_id) === String(me) ? ' me' : '');
                 var head = document.createElement('div');
                 head.className = 'room-chat-head';
-                var name = document.createElement('b');
+                var name = document.createElement(row.user_id ? 'a' : 'b');
+                if (row.user_id) {
+                    name.className = 'room-chat-name';
+                    name.href = YQB.ctx + '/space?id=' + row.user_id;
+                    name.title = '进入 TA 的空间';
+                }
                 name.textContent = row.nickname || '同伴';
                 var time = document.createElement('small');
                 time.textContent = timeText(row.create_time);
@@ -2469,7 +2474,12 @@
                 if (!listEl || listEl.classList.contains('hidden')) { return; }
                 var row = document.createElement('div');
                 row.className = 'dm-row' + (String(frame.userId) === String(me) ? ' me' : '');
-                var b = document.createElement('b');
+                var b = document.createElement(frame.userId ? 'a' : 'b');
+                if (frame.userId) {
+                    b.className = 'dm-name';
+                    b.href = YQB.ctx + '/space?id=' + frame.userId;
+                    b.title = '进入 TA 的空间';
+                }
                 b.textContent = frame.nickname || '同伴';
                 var span = document.createElement('span');
                 span.textContent = frame.content || '';

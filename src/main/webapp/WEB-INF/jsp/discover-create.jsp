@@ -40,23 +40,10 @@
                 </div>
 
                 <div class="doc-field">
-                    <label for="post-tags">标签 <span class="doc-label-hint">（逗号分隔，最多 5 个）</span></label>
+                    <label for="post-tags">标签 <span class="doc-label-hint">（逗号分隔，最多 5 个；填房间名如 #考研英语自习室 可自动关联同名房间）</span></label>
                     <input class="input" id="post-tags" name="tags" maxlength="120"
                            placeholder="Servlet, JSP, MongoDB">
                 </div>
-                <div class="doc-field" style="grid-column: 1 / -1;">
-                    <label for="post-room">关联房间 <span class="doc-label-hint">（可选，发布后卡片会带房间入口）</span></label>
-                    <select class="input" id="post-room" name="roomId">
-                        <option value="">不关联房间</option>
-                        <c:forEach var="rm" items="${myRooms}">
-                            <option value="${rm.room_id}"><c:out value="${rm.title}"/></option>
-                        </c:forEach>
-                    </select>
-                </div>
-            </div>
-
-            <div class="muted small" style="margin-top:-12px;">
-                💡 也可以不选，直接在标签里填写房间名（如：#考研英语自习室），发布时会自动关联同名房间
             </div>
 
             <div class="doc-field">
@@ -126,9 +113,13 @@
             </div>
 
             <div class="doc-actions">
-                <div class="doc-status" id="post-status">发布后按敏感词分级进入审核或直接展示</div>
+                <div class="doc-status" id="post-status">
+                    <span>发布后按敏感词分级进入审核或直接展示</span>
+                    <span class="draft-tip" id="post-draft-tip" hidden>草稿已自动保存</span>
+                </div>
                 <div class="doc-actions-btns">
                     <a class="btn btn-ghost" href="${ctx}/discover">取消</a>
+                    <button class="btn btn-ghost" type="button" id="post-clear">清空</button>
                     <button class="btn btn-primary" type="submit">发布</button>
                 </div>
             </div>
@@ -151,6 +142,9 @@
     var imageInput = document.getElementById('editor-image-input');
     var mediaInput = document.getElementById('post-media');
     var attachmentInput = document.getElementById('post-attachment');
+    var categoryInput = document.getElementById('post-category');
+    var draftTip = document.getElementById('post-draft-tip');
+    var clearBtn = document.getElementById('post-clear');
     var ctxPath = '${pageContext.request.contextPath}';
     var savedRange = null;
     if (!editor || !hidden || !form) {
@@ -295,33 +289,175 @@
         return null;
     }
 
-    // 标签里填了房间名时，顺手把「关联房间」下拉选好，避免只识别一半
-    var roomSelect = document.getElementById('post-room');
     var tagInput = document.getElementById('post-tags');
-    function syncRoomByTags() {
-        if (!roomSelect || !tagInput || roomSelect.value) {
+
+    /* ---------------- 草稿自动保存 ---------------- */
+    var DRAFT_PREFIX = 'yqb.postDraft:';
+    var draftUserId = '${sessionScope.loginUser.userId}';
+    var draftKey = DRAFT_PREFIX + (draftUserId || 'anon');
+    var draftTimer = null;
+    var draftMaxLen = 900 * 1024; // localStorage 单条上限约 1MB，留一点余量
+
+    function draftHtmlText(html) {
+        return (html || '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    function hasDraftContent(d) {
+        if (!d) {
+            return false;
+        }
+        if (d.title && d.title.trim()) { return true; }
+        if (d.category && d.category.trim()) { return true; }
+        if (d.tags && d.tags.trim()) { return true; }
+        if (draftHtmlText(d.html)) { return true; }
+        return /<img[\s>]/i.test(d.html || '');
+    }
+
+    function collectDraft() {
+        return {
+            title: title.value,
+            category: categoryInput ? categoryInput.value : '',
+            tags: tagInput ? tagInput.value : '',
+            html: editor.innerHTML,
+            savedAt: Date.now()
+        };
+    }
+
+    function pad2(n) {
+        return n < 10 ? '0' + n : '' + n;
+    }
+
+    function showDraftTip(text) {
+        if (!draftTip) {
             return;
         }
-        var rooms = [];
-        Array.prototype.forEach.call(roomSelect.options, function (opt) {
-            if (opt.value) { rooms.push({ id: opt.value, name: opt.textContent.replace(/\s+/g, '').toLowerCase() }); }
-        });
-        var tags = tagInput.value.split(/[,，、;；]/);
-        for (var i = 0; i < tags.length; i++) {
-            var tag = tags[i].replace(/\s+/g, '').replace(/^[#＃]+/, '').toLowerCase();
-            if (!tag) { continue; }
-            for (var j = 0; j < rooms.length; j++) {
-                if (rooms[j].name === tag) {
-                    roomSelect.value = rooms[j].id;
-                    return;
-                }
+        draftTip.textContent = text;
+        draftTip.hidden = false;
+    }
+
+    function saveDraft() {
+        draftTimer = null;
+        var d = collectDraft();
+        try {
+            if (!hasDraftContent(d)) {
+                localStorage.removeItem(draftKey);
+                if (draftTip) { draftTip.hidden = true; }
+                return;
             }
+            var raw = JSON.stringify(d);
+            if (raw.length > draftMaxLen) {
+                showDraftTip('内容过长，草稿未能保存，请尽快发布');
+                return;
+            }
+            localStorage.setItem(draftKey, raw);
+            var t = new Date(d.savedAt);
+            showDraftTip('草稿已自动保存 ' + pad2(t.getHours()) + ':' + pad2(t.getMinutes()));
+        } catch (e) {
+            // 隐私模式或空间不足时静默降级，不打断编辑
+            showDraftTip('当前浏览器不支持保存草稿');
         }
     }
-    if (tagInput) { tagInput.addEventListener('blur', syncRoomByTags); }
+
+    function scheduleSave() {
+        if (draftTimer) {
+            clearTimeout(draftTimer);
+        }
+        draftTimer = setTimeout(saveDraft, 700);
+    }
+
+    function restoreDraft() {
+        var raw;
+        try {
+            raw = localStorage.getItem(draftKey);
+        } catch (e) {
+            return;
+        }
+        if (!raw) {
+            return;
+        }
+        var d;
+        try {
+            d = JSON.parse(raw);
+        } catch (e) {
+            return;
+        }
+        if (!hasDraftContent(d)) {
+            return;
+        }
+        // 表单已有内容（例如服务端回填）时不覆盖
+        if (title.value.trim() || plainLength() > 0) {
+            return;
+        }
+        title.value = d.title || '';
+        if (categoryInput) { categoryInput.value = d.category || ''; }
+        if (tagInput) { tagInput.value = d.tags || ''; }
+        editor.innerHTML = d.html || '';
+        hidden.value = editor.innerHTML.trim();
+        refresh();
+        if (d.savedAt) {
+            var t = new Date(d.savedAt);
+            showDraftTip('已恢复 ' + pad2(t.getMonth() + 1) + '-' + pad2(t.getDate()) + ' '
+                + pad2(t.getHours()) + ':' + pad2(t.getMinutes()) + ' 保存的草稿');
+        }
+    }
+
+    function clearDraft() {
+        if (draftTimer) {
+            clearTimeout(draftTimer);
+            draftTimer = null;
+        }
+        try {
+            localStorage.removeItem(draftKey);
+        } catch (e) {
+            // 忽略
+        }
+        if (draftTip) { draftTip.hidden = true; }
+    }
+
+    editor.addEventListener('input', scheduleSave);
+    title.addEventListener('input', scheduleSave);
+    if (categoryInput) { categoryInput.addEventListener('input', scheduleSave); }
+    if (tagInput) { tagInput.addEventListener('input', scheduleSave); }
+    window.addEventListener('beforeunload', function () {
+        if (draftTimer) {
+            clearTimeout(draftTimer);
+            saveDraft();
+        }
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'hidden' && draftTimer) {
+            clearTimeout(draftTimer);
+            saveDraft();
+        }
+    });
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            if (!window.confirm('确定清空当前内容吗？已保存的草稿也会一起删除，清空后无法恢复。')) {
+                return;
+            }
+            clearDraft();
+            form.reset();
+            editor.innerHTML = '';
+            hidden.value = '';
+            refresh();
+            statusEl.textContent = '已清空，可以重新填写';
+            title.focus();
+        });
+    }
+
+    // 能重新进入本页说明上次提交没有成功（成功会跳到发现页），清掉提交标记，保留草稿
+    try {
+        sessionStorage.removeItem('yqb.postDraft.submitted');
+    } catch (e) {
+        // 忽略
+    }
+    restoreDraft();
+
 
     form.addEventListener('submit', function (e) {
-        hidden.value = editor.innerHTML.trim();        if (title.value.trim().length < 2) {
+        hidden.value = editor.innerHTML.trim();
+        if (title.value.trim().length < 2) {
             e.preventDefault();
             statusEl.textContent = '标题至少 2 个字';
             title.focus();
@@ -340,6 +476,12 @@
             return;
         }
         statusEl.textContent = '正在发布…';
+        // 提交通过前端校验后打标记，发布成功跳转到发现页时再清除本地草稿
+        try {
+            sessionStorage.setItem('yqb.postDraft.submitted', '1');
+        } catch (err) {
+            // 忽略
+        }
     });
 })();
 </script>

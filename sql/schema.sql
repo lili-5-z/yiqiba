@@ -170,9 +170,11 @@ CREATE TABLE IF NOT EXISTS goal (
   start_date  DATE         NOT NULL COMMENT '开始日期',
   end_date    DATE         NOT NULL COMMENT '截止日期',
   status      VARCHAR(20)  NOT NULL DEFAULT 'IN_PROGRESS' COMMENT 'IN_PROGRESS/FULL/FINISHED',
+  room_id     BIGINT       DEFAULT NULL COMMENT '关联的专注自习房间',
   create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (goal_id),
   KEY idx_goal_creator (creator_id),
+  KEY idx_goal_room (room_id),
   CONSTRAINT fk_goal_creator FOREIGN KEY (creator_id) REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='共享目标表';
 
@@ -182,6 +184,7 @@ CREATE TABLE IF NOT EXISTS goal_member (
   goal_id   BIGINT   NOT NULL,
   user_id   BIGINT   NOT NULL,
   join_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  nudge_muted TINYINT(1) NOT NULL DEFAULT 0 COMMENT '1关闭接收队友提醒/鼓励',
   PRIMARY KEY (id),
   UNIQUE KEY uk_goal_member (goal_id, user_id),
   KEY idx_gm_user (user_id),
@@ -203,6 +206,53 @@ CREATE TABLE IF NOT EXISTS checkin (
   CONSTRAINT fk_checkin_goal FOREIGN KEY (goal_id) REFERENCES goal (goal_id),
   CONSTRAINT fk_checkin_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='打卡表';
+
+-- 表8b 目标每日待办（每天每目标独立，仅本人可见）
+CREATE TABLE IF NOT EXISTS goal_todo (
+  todo_id     BIGINT       NOT NULL AUTO_INCREMENT COMMENT '待办ID',
+  goal_id     BIGINT       NOT NULL COMMENT '目标',
+  user_id     BIGINT       NOT NULL COMMENT '待办归属用户',
+  todo_date   DATE         NOT NULL COMMENT '待办日期',
+  content     VARCHAR(100) NOT NULL COMMENT '待办内容',
+  done        TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '1已完成 0未完成',
+  create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (todo_id),
+  KEY idx_gt_user_day (goal_id, user_id, todo_date),
+  CONSTRAINT fk_gt_goal FOREIGN KEY (goal_id) REFERENCES goal (goal_id),
+  CONSTRAINT fk_gt_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='目标每日待办';
+
+-- 表8c 目标晚间总结（每天每目标一条，仅本人可见）
+CREATE TABLE IF NOT EXISTS goal_daily (
+  id          BIGINT        NOT NULL AUTO_INCREMENT,
+  goal_id     BIGINT        NOT NULL COMMENT '目标',
+  user_id     BIGINT        NOT NULL COMMENT '总结归属用户',
+  daily_date  DATE          NOT NULL COMMENT '总结日期',
+  summary     VARCHAR(1000) DEFAULT NULL COMMENT '晚间总结',
+  update_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_gd_goal_user_date (goal_id, user_id, daily_date),
+  CONSTRAINT fk_gd_goal FOREIGN KEY (goal_id) REFERENCES goal (goal_id),
+  CONSTRAINT fk_gd_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='目标晚间总结';
+
+-- 表8d 目标互相提醒 / 鼓励徽章
+CREATE TABLE IF NOT EXISTS goal_nudge (
+  nudge_id    BIGINT       NOT NULL AUTO_INCREMENT,
+  goal_id     BIGINT       NOT NULL COMMENT '目标',
+  from_id     BIGINT       NOT NULL COMMENT '发送人',
+  to_id       BIGINT       NOT NULL COMMENT '接收人',
+  sticker     VARCHAR(20)  NOT NULL COMMENT 'CHEER加油/STEADY稳住/SPRINT冲刺',
+  content     VARCHAR(100) DEFAULT NULL COMMENT '一句话提醒',
+  create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (nudge_id),
+  KEY idx_gn_goal (goal_id, create_time),
+  KEY idx_gn_to (to_id),
+  KEY idx_gn_from_day (goal_id, from_id, to_id, create_time),
+  CONSTRAINT fk_gn_goal FOREIGN KEY (goal_id) REFERENCES goal (goal_id),
+  CONSTRAINT fk_gn_from FOREIGN KEY (from_id) REFERENCES `user` (user_id),
+  CONSTRAINT fk_gn_to FOREIGN KEY (to_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='目标互相提醒与鼓励';
 
 -- 表9 举报记录表
 CREATE TABLE IF NOT EXISTS report (
@@ -391,6 +441,28 @@ CREATE TABLE IF NOT EXISTS post_comment_like (
   CONSTRAINT fk_comment_like_comment FOREIGN KEY (comment_id) REFERENCES post_comment (comment_id) ON DELETE CASCADE,
   CONSTRAINT fk_comment_like_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='评论点赞';
+
+-- 表20d 动态点赞
+CREATE TABLE IF NOT EXISTS post_like (
+  post_id     BIGINT   NOT NULL COMMENT '动态ID',
+  user_id     BIGINT   NOT NULL COMMENT '点赞用户',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (post_id, user_id),
+  KEY idx_post_like_user (user_id),
+  CONSTRAINT fk_post_like_post FOREIGN KEY (post_id) REFERENCES post (post_id) ON DELETE CASCADE,
+  CONSTRAINT fk_post_like_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='动态点赞';
+
+-- 表20e 动态收藏
+CREATE TABLE IF NOT EXISTS post_favorite (
+  post_id     BIGINT   NOT NULL COMMENT '动态ID',
+  user_id     BIGINT   NOT NULL COMMENT '收藏用户',
+  create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (post_id, user_id),
+  KEY idx_post_favorite_user (user_id),
+  CONSTRAINT fk_post_favorite_post FOREIGN KEY (post_id) REFERENCES post (post_id) ON DELETE CASCADE,
+  CONSTRAINT fk_post_favorite_user FOREIGN KEY (user_id) REFERENCES `user` (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='动态收藏';
 
 -- 表21 私信
 CREATE TABLE IF NOT EXISTS private_message (

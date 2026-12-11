@@ -3,18 +3,25 @@ package cn.yiqiba.dao.impl;
 import cn.yiqiba.dao.BaseDao;
 import cn.yiqiba.dao.PostDao;
 import cn.yiqiba.entity.Post;
+import cn.yiqiba.util.JdbcUtils;
 import org.apache.commons.dbutils.handlers.ScalarHandler;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 
 public class PostDaoImpl extends BaseDao implements PostDao {
 
-    private static final String SELECT = "SELECT p.*, u.nickname AS author_name, u.avatar AS author_avatar, "
+    private static final String FIELDS = "p.*, u.nickname AS author_name, u.avatar AS author_avatar, "
             + "r.title AS room_title, "
-            + "(SELECT COUNT(*) FROM post_comment c WHERE c.post_id=p.post_id) AS comment_count "
-            + "FROM post p JOIN `user` u ON p.user_id=u.user_id "
+            + "(SELECT COUNT(*) FROM post_comment c WHERE c.post_id=p.post_id) AS comment_count, "
+            + "(SELECT COUNT(*) FROM post_like pl WHERE pl.post_id=p.post_id) AS like_count, "
+            + "(SELECT COUNT(*) FROM post_favorite pf WHERE pf.post_id=p.post_id) AS favorite_count ";
+    private static final String FROM = "FROM post p JOIN `user` u ON p.user_id=u.user_id "
             + "LEFT JOIN room r ON p.room_id=r.room_id ";
+    private static final String SELECT = "SELECT " + FIELDS + FROM;
 
     @Override
     public long insert(Post post) {
@@ -28,6 +35,51 @@ public class PostDaoImpl extends BaseDao implements PostDao {
             return key == null ? 0L : key.longValue();
         } catch (Exception e) {
             throw new RuntimeException("发布动态失败", e);
+        }
+    }
+
+    @Override
+    public int update(Post post) {
+        try {
+            return qr.update("UPDATE post SET room_id=?, title=?, category=?, tags=?, content=?, "
+                            + "media_url=?, media_type=?, attachment_url=?, attachment_name=?, "
+                            + "status=?, reject_reason=?, audit_time=? WHERE post_id=?",
+                    post.getRoomId(), post.getTitle(), post.getCategory(), post.getTags(), post.getContent(),
+                    post.getMediaUrl(), post.getMediaType(),
+                    post.getAttachmentUrl(), post.getAttachmentName(),
+                    post.getStatus(), post.getRejectReason(), post.getAuditTime(), post.getPostId());
+        } catch (Exception e) {
+            throw new RuntimeException("保存动态失败", e);
+        }
+    }
+
+    @Override
+    public int deletePost(long postId) {
+        try (Connection conn = JdbcUtils.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                // 评论对动态是限制外键，评论点赞对评论是级联，需按顺序手动清理
+                execute(conn, "DELETE FROM post_comment_like WHERE comment_id IN "
+                        + "(SELECT comment_id FROM post_comment WHERE post_id=?)", postId);
+                execute(conn, "DELETE FROM post_comment WHERE post_id=?", postId);
+                execute(conn, "DELETE FROM post_like WHERE post_id=?", postId);
+                execute(conn, "DELETE FROM post_favorite WHERE post_id=?", postId);
+                int rows = execute(conn, "DELETE FROM post WHERE post_id=?", postId);
+                conn.commit();
+                return rows;
+            } catch (Exception e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (Exception e) {
+            throw new RuntimeException("删除动态失败", e);
+        }
+    }
+
+    private int execute(Connection conn, String sql, long postId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, postId);
+            return ps.executeUpdate();
         }
     }
 
@@ -233,6 +285,122 @@ public class PostDaoImpl extends BaseDao implements PostDao {
                     new org.apache.commons.dbutils.handlers.ColumnListHandler<String>());
         } catch (Exception e) {
             throw new RuntimeException("查询动态分类失败", e);
+        }
+    }
+
+    // ---- 动态点赞 ----
+
+    @Override
+    public boolean hasPostLiked(long postId, long userId) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post_like WHERE post_id=? AND user_id=?",
+                    new ScalarHandler<Long>(), postId, userId);
+            return n != null && n > 0;
+        } catch (Exception e) {
+            throw new RuntimeException("查询动态点赞失败", e);
+        }
+    }
+
+    @Override
+    public int addPostLike(long postId, long userId) {
+        try {
+            return qr.update("INSERT IGNORE INTO post_like(post_id,user_id) VALUES(?,?)", postId, userId);
+        } catch (Exception e) {
+            throw new RuntimeException("点赞动态失败", e);
+        }
+    }
+
+    @Override
+    public int removePostLike(long postId, long userId) {
+        try {
+            return qr.update("DELETE FROM post_like WHERE post_id=? AND user_id=?", postId, userId);
+        } catch (Exception e) {
+            throw new RuntimeException("取消点赞失败", e);
+        }
+    }
+
+    @Override
+    public int countPostLikes(long postId) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post_like WHERE post_id=?", new ScalarHandler<Long>(), postId);
+            return n == null ? 0 : n.intValue();
+        } catch (Exception e) {
+            throw new RuntimeException("统计动态点赞失败", e);
+        }
+    }
+
+    // ---- 动态收藏 ----
+
+    @Override
+    public boolean hasPostFavorited(long postId, long userId) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post_favorite WHERE post_id=? AND user_id=?",
+                    new ScalarHandler<Long>(), postId, userId);
+            return n != null && n > 0;
+        } catch (Exception e) {
+            throw new RuntimeException("查询动态收藏失败", e);
+        }
+    }
+
+    @Override
+    public int addPostFavorite(long postId, long userId) {
+        try {
+            return qr.update("INSERT IGNORE INTO post_favorite(post_id,user_id) VALUES(?,?)", postId, userId);
+        } catch (Exception e) {
+            throw new RuntimeException("收藏动态失败", e);
+        }
+    }
+
+    @Override
+    public int removePostFavorite(long postId, long userId) {
+        try {
+            return qr.update("DELETE FROM post_favorite WHERE post_id=? AND user_id=?", postId, userId);
+        } catch (Exception e) {
+            throw new RuntimeException("取消收藏失败", e);
+        }
+    }
+
+    @Override
+    public int countPostFavorites(long postId) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post_favorite WHERE post_id=?", new ScalarHandler<Long>(), postId);
+            return n == null ? 0 : n.intValue();
+        } catch (Exception e) {
+            throw new RuntimeException("统计动态收藏失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listFavorites(long userId, int limit) {
+        try {
+            return qr.query("SELECT " + FIELDS + "FROM post_favorite f JOIN post p ON p.post_id=f.post_id "
+                            + "JOIN `user` u ON p.user_id=u.user_id "
+                            + "LEFT JOIN room r ON p.room_id=r.room_id "
+                            + "WHERE f.user_id=? AND p.status='APPROVED' "
+                            + "ORDER BY f.create_time DESC LIMIT ?",
+                    mapList(), userId, limit);
+        } catch (Exception e) {
+            throw new RuntimeException("查询收藏动态失败", e);
+        }
+    }
+
+    @Override
+    public java.util.Set<Long> likedPostIds(long userId) {
+        try {
+            return new java.util.HashSet<>(qr.query("SELECT post_id FROM post_like WHERE user_id=?",
+                    new org.apache.commons.dbutils.handlers.ColumnListHandler<Long>(), userId));
+        } catch (Exception e) {
+            throw new RuntimeException("查询我的点赞失败", e);
+        }
+    }
+
+    @Override
+    public java.util.Set<Long> favoritedPostIds(long userId) {
+        try {
+            return new java.util.HashSet<>(qr.query("SELECT post_id FROM post_favorite WHERE user_id=?",
+                    new org.apache.commons.dbutils.handlers.ColumnListHandler<Long>(), userId));
+        } catch (Exception e) {
+            throw new RuntimeException("查询我的收藏失败", e);
         }
     }
 }

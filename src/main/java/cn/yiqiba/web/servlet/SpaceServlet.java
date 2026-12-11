@@ -87,6 +87,17 @@ public class SpaceServlet extends BaseServlet {
             req.setAttribute("myRooms", ServiceFactory.room().listMy(ownerId));
             req.setAttribute("myGoals", ServiceFactory.goal().listMy(ownerId));
             req.setAttribute("myPosts", ServiceFactory.post().listByUser(ownerId));
+        } else if (page.isEmpty()) {
+            List<Map<String, Object>> rooms = ServiceFactory.room().listMy(ownerId);
+            rooms.removeIf(room -> {
+                String status = String.valueOf(room.get("status"));
+                return !"APPROVED".equals(status) && !"IN_PROGRESS".equals(status);
+            });
+            List<Map<String, Object>> posts = ServiceFactory.post().listByUser(ownerId);
+            posts.removeIf(post -> !"APPROVED".equals(String.valueOf(post.get("status"))));
+            req.setAttribute("myRooms", rooms);
+            req.setAttribute("myGoals", ServiceFactory.goal().listMy(ownerId));
+            req.setAttribute("myPosts", posts);
         }
 
         switch (page) {
@@ -170,6 +181,12 @@ public class SpaceServlet extends BaseServlet {
                     return;
                 case "uploadBg": {
                     boolean box = "box".equals(param(req, "target"));
+                    SpaceProfile currentProfile = ServiceFactory.space().profile(me);
+                    String currentBg = currentProfile == null ? null
+                            : (box ? currentProfile.getBoxBgUrl() : currentProfile.getBgUrl());
+                    if (!isBlank(currentBg)) {
+                        throw new BusinessException("请先恢复默认背景，再重新上传");
+                    }
                     String url = SpaceUploads.saveImage(req.getPart("bg"), req);
                     if (url == null) {
                         throw new BusinessException("请选择背景图片");
@@ -182,18 +199,22 @@ public class SpaceServlet extends BaseServlet {
                 case "clearBg": {
                     boolean box = "box".equals(param(req, "target"));
                     ServiceFactory.space().saveBackground(me, box, null);
-                    flash(req, box ? "内容框背景已恢复" : "页面背景已恢复");
+                    flash(req, box ? "内容框背景已恢复，可重新上传" : "页面背景已恢复，可重新上传");
                     redirect(req, resp, back + "?id=" + me);
                     return;
                 }
                 case "uploadMusic": {
+                    SpaceProfile currentProfile = ServiceFactory.space().profile(me);
+                    if (currentProfile != null && !isBlank(currentProfile.getMusicUrl())) {
+                        throw new BusinessException("请先删除当前音乐，再重新上传");
+                    }
                     String url = SpaceUploads.saveMusic(req.getPart("music"), req);
                     if (url == null) {
                         throw new BusinessException("请选择音乐文件");
                     }
                     String name = req.getPart("music").getSubmittedFileName();
                     ServiceFactory.space().saveMusic(me, url, name == null || name.isEmpty() ? "背景音乐" : name);
-                    flash(req, "背景音乐已更新");
+                    flash(req, "背景音乐已上传");
                     redirect(req, resp, "/space");
                     return;
                 }

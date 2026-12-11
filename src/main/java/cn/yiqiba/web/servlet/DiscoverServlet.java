@@ -76,11 +76,48 @@ public class DiscoverServlet extends BaseServlet {
                 return;
             }
             req.setAttribute("categories", ServiceFactory.post().categories());
-            req.setAttribute("myRooms", ServiceFactory.room().listMy(user.getUserId()));
             forward(req, resp, "discover-create");
             return;
         }
-        req.setAttribute("feed", buildFeed());
+        if ("edit".equals(param(req, "action"))) {
+            if (user == null) {
+                redirect(req, resp, "/login?redirect=%2Fdiscover");
+                return;
+            }
+            long id;
+            try {
+                id = Long.parseLong(param(req, "id"));
+            } catch (Exception e) {
+                resp.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+            try {
+                Map<String, Object> post = ServiceFactory.post().detail(id, user);
+                Object authorId = post.get("user_id");
+                if (authorId == null || ((Number) authorId).longValue() != user.getUserId()) {
+                    throw new BusinessException("只能编辑自己发布的动态");
+                }
+                req.setAttribute("post", post);
+                req.setAttribute("categories", ServiceFactory.post().categories());
+                forward(req, resp, "discover-edit");
+            } catch (BusinessException e) {
+                req.setAttribute("errorMessage", e.getMessage());
+                resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                forward(req, resp, "error");
+            }
+            return;
+        }
+        boolean favoritesOnly = "favorite".equals(param(req, "filter"));
+        if (favoritesOnly) {
+            if (user == null) {
+                redirect(req, resp, "/login?redirect=%2Fdiscover%3Ffilter%3Dfavorite");
+                return;
+            }
+            req.setAttribute("feed", buildFeed(user, ServiceFactory.post().myFavorites(user.getUserId())));
+        } else {
+            req.setAttribute("feed", buildFeed(user, ServiceFactory.post().listApproved()));
+        }
+        req.setAttribute("favoritesOnly", favoritesOnly);
         req.setAttribute("loginUser", user);
         forward(req, resp, "discover");
     }
@@ -94,7 +131,37 @@ public class DiscoverServlet extends BaseServlet {
             return;
         }
         if (user == null) {
+            if ("post/like".equals(action) || "post/favorite".equals(action)) {
+                JsonUtil.fail(resp, 401, "请先登录后再操作");
+                return;
+            }
             redirect(req, resp, "/login");
+            return;
+        }
+        if ("post/like".equals(action)) {
+            try {
+                JsonUtil.ok(resp, "ok", ServiceFactory.post().togglePostLike(longParam(req, "postId"), user.getUserId()));
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
+        if ("post/favorite".equals(action)) {
+            try {
+                JsonUtil.ok(resp, "ok",
+                        ServiceFactory.post().togglePostFavorite(longParam(req, "postId"), user.getUserId()));
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
+        if ("post/delete".equals(action)) {
+            try {
+                ServiceFactory.post().delete(longParam(req, "postId"), user.getUserId(), user.isAdmin());
+                JsonUtil.ok(resp, "动态已删除");
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            }
             return;
         }
         if ("comment".equals(action)) {
@@ -145,7 +212,7 @@ public class DiscoverServlet extends BaseServlet {
                 long postId = longParam(req, "postId");
                 long commentId = longParam(req, "commentId");
                 boolean pinned = "1".equals(param(req, "pinned"));
-                ServiceFactory.post().pinComment(postId, commentId, user.getUserId(), user.isAdmin(), pinned);
+                ServiceFactory.post().pinComment(postId, commentId, user.getUserId(), pinned);
                 JsonUtil.ok(resp, pinned ? "评论已置顶" : "已取消置顶");
             } catch (BusinessException e) {
                 JsonUtil.fail(resp, e.getMessage());
@@ -179,6 +246,65 @@ public class DiscoverServlet extends BaseServlet {
                 JsonUtil.ok(resp, "举报已提交，管理员会尽快处理");
             } catch (BusinessException e) {
                 JsonUtil.fail(resp, e.getMessage());
+            }
+            return;
+        }
+        if ("update".equals(action)) {
+            long postId = 0L;
+            try {
+                postId = longParam(req, "postId");
+            } catch (BusinessException ignored) {
+                // 参数缺失按无效处理
+            }
+            if (postId <= 0) {
+                redirect(req, resp, "/discover");
+                return;
+            }
+            try {
+                String mediaUrl = null;
+                String mediaType = null;
+                String attachmentUrl = null;
+                String attachmentName = null;
+                String contentType = req.getContentType();
+                if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+                    Part part = req.getPart("media");
+                    if (part != null && part.getSize() > 0) {
+                        String ext = extension(part.getSubmittedFileName());
+                        if (VIDEO_EXT.contains(ext)) {
+                            mediaUrl = SpaceUploads.saveVideo(part, req);
+                            mediaType = "VIDEO";
+                        } else {
+                            mediaUrl = SpaceUploads.saveImage(part, req);
+                            mediaType = "IMAGE";
+                        }
+                    }
+                    Part attachment = req.getPart("attachment");
+                    if (attachment != null && attachment.getSize() > 0) {
+                        attachmentUrl = SpaceUploads.saveAttachment(attachment, req);
+                        attachmentName = displayName(attachment.getSubmittedFileName());
+                    }
+                }
+                long roomId = 0L;
+                try {
+                    roomId = Long.parseLong(param(req, "roomId"));
+                } catch (Exception ignored) {
+                    // 未选择关联房间
+                }
+                ServiceFactory.post().update(postId, user.getUserId(),
+                        param(req, "title"), param(req, "category"), param(req, "tags"), param(req, "content"),
+                        mediaUrl, mediaType, attachmentUrl, attachmentName, roomId,
+                        "1".equals(param(req, "removeMedia")), "1".equals(param(req, "removeAttachment")));
+                flash(req, "动态已更新");
+                redirect(req, resp, "/discover?action=detail&id=" + postId);
+            } catch (BusinessException e) {
+                flashError(req, e.getMessage());
+                redirect(req, resp, "/discover?action=edit&id=" + postId);
+            } catch (IllegalStateException e) {
+                flashError(req, "上传文件超过大小限制：图片≤5MB、视频≤200MB、附件≤20MB，请调整后重试");
+                redirect(req, resp, "/discover?action=edit&id=" + postId);
+            } catch (Exception e) {
+                flashError(req, "保存失败，请确认文件格式或大小是否超限");
+                redirect(req, resp, "/discover?action=edit&id=" + postId);
             }
             return;
         }
@@ -259,9 +385,14 @@ public class DiscoverServlet extends BaseServlet {
         }
     }
 
-    private List<Map<String, Object>> buildFeed() {
+    private List<Map<String, Object>> buildFeed(User viewer, List<Map<String, Object>> posts) {
+        long viewerId = viewer == null ? 0L : viewer.getUserId();
+        java.util.Set<Long> likedIds = viewerId > 0
+                ? ServiceFactory.post().likedPostIds(viewerId) : java.util.Collections.emptySet();
+        java.util.Set<Long> favoriteIds = viewerId > 0
+                ? ServiceFactory.post().favoritedPostIds(viewerId) : java.util.Collections.emptySet();
         List<Map<String, Object>> feed = new ArrayList<>();
-        for (Map<String, Object> post : ServiceFactory.post().listApproved()) {
+        for (Map<String, Object> post : posts) {
             Map<String, Object> item = new LinkedHashMap<>();
             long postId = ((Number) post.get("post_id")).longValue();
             String rawContent = post.get("content") == null ? "" : String.valueOf(post.get("content"));
@@ -287,6 +418,10 @@ public class DiscoverServlet extends BaseServlet {
             item.put("authorId", post.get("user_id"));
             item.put("createTime", post.get("create_time"));
             item.put("commentCount", post.get("comment_count"));
+            item.put("likeCount", post.get("like_count"));
+            item.put("favoriteCount", post.get("favorite_count"));
+            item.put("liked", likedIds.contains(postId));
+            item.put("favorited", favoriteIds.contains(postId));
             item.put("link", "/discover?action=detail&id=" + postId);
             feed.add(item);
         }

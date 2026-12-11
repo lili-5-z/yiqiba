@@ -11,6 +11,7 @@ import javax.servlet.annotation.WebServlet;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,29 @@ public class GoalServlet extends BaseServlet {
                     req.setAttribute("myStreak", ServiceFactory.goal().myStreak(goalId, viewerId));
                 }
                 req.setAttribute("activeFocus", user == null ? null : ServiceFactory.focus().active(viewerId));
+                // 每日闭环：当月热力图（默认今天所在月，?date= 可切换月份）
+                Map<String, Object> heat = ServiceFactory.goal()
+                        .heatmap(goalId, viewerId, parseDayOrDefault(param(req, "date")));
+                req.setAttribute("heatmap", heat.get("cells"));
+                req.setAttribute("heatLabel", heat.get("label"));
+                req.setAttribute("heatPrev", heat.get("prev"));
+                req.setAttribute("heatNext", heat.get("next"));
+                req.setAttribute("heatFirstWeekday", heat.get("firstWeekday"));
+                req.setAttribute("todayStr", LocalDate.now().toString());
+                req.setAttribute("nudges", ServiceFactory.goal().recentNudges(goalId, 12));
+                req.setAttribute("nudgeMuted", user != null
+                        && ServiceFactory.goal().isNudgeMuted(goalId, viewerId));
                 forward(req, resp, "goal");
+                return;
+            }
+            if ("/day".equals(action)) {
+                try {
+                    long goalId = longParam(req, "id");
+                    JsonUtil.ok(resp, "ok", ServiceFactory.goal()
+                            .dayDetail(goalId, viewerId, param(req, "date")));
+                } catch (BusinessException e) {
+                    JsonUtil.fail(resp, e.getMessage());
+                }
                 return;
             }
             if ("/create".equals(action)) {
@@ -72,7 +95,26 @@ public class GoalServlet extends BaseServlet {
         }
         try {
             long goalId = longParam(req, "goalId");
-            if ("/join".equals(action)) {
+            if ("/todo/add".equals(action)) {
+                ServiceFactory.goal().addTodo(goalId, user.getUserId(),
+                        param(req, "date"), param(req, "content"));
+                JsonUtil.ok(resp, "待办已添加");
+            } else if ("/todo/toggle".equals(action)) {
+                ServiceFactory.goal().toggleTodo(goalId, user.getUserId(), param(req, "date"),
+                        longParam(req, "todoId"), "1".equals(param(req, "done")));
+                JsonUtil.ok(resp, "待办状态已更新");
+            } else if ("/summary".equals(action)) {
+                ServiceFactory.goal().saveSummary(goalId, user.getUserId(),
+                        param(req, "date"), param(req, "summary"));
+                JsonUtil.ok(resp, "晚间总结已保存");
+            } else if ("/nudge".equals(action)) {
+                ServiceFactory.goal().sendNudge(goalId, user.getUserId(), longParam(req, "toId"),
+                        param(req, "sticker"), param(req, "content"));
+                JsonUtil.ok(resp, "提醒已送达");
+            } else if ("/nudge/mute".equals(action)) {
+                ServiceFactory.goal().setNudgeMuted(goalId, user.getUserId(), "1".equals(param(req, "muted")));
+                JsonUtil.ok(resp, "设置已保存");
+            } else if ("/join".equals(action)) {
                 ServiceFactory.goal().join(goalId, user.getUserId());
                 JsonUtil.ok(resp, "已加入目标");
             } else if ("/checkin".equals(action)) {
@@ -85,6 +127,18 @@ public class GoalServlet extends BaseServlet {
             }
         } catch (BusinessException e) {
             JsonUtil.fail(resp, e.getMessage());
+        }
+    }
+
+    /** 解析热力图月份参数（yyyy-MM-dd 或任意该月日期），非法则回退到今天。 */
+    private LocalDate parseDayOrDefault(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return LocalDate.now();
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (Exception e) {
+            return LocalDate.now();
         }
     }
 }

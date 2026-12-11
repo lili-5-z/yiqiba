@@ -28,6 +28,12 @@ public interface GoalDao {
 
     int updateStatus(long goalId, String status);
 
+    int updateRoomId(long goalId, long roomId);
+
+    boolean isNudgeMuted(long goalId, long userId);
+
+    int updateNudgeMuted(long goalId, long userId, boolean muted);
+
     int countAll();
 
     int countActive();

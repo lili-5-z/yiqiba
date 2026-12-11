@@ -79,6 +79,11 @@ public class MessageService {
         return messageDao.listNotices(me);
     }
 
+    /** 写入一条站内通知（如目标内队友的提醒/鼓励）。 */
+    public void addNotice(long userId, String type, String content, String link) {
+        messageDao.addNotice(userId, type, content, link);
+    }
+
     public List<Map<String, Object>> announcements() {
         return messageDao.listAnnouncements();
     }

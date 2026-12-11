@@ -113,6 +113,7 @@
                                                 <c:choose>
                                                     <c:when test="${n.type == 'MENTION'}">@提及</c:when>
                                                     <c:when test="${n.type == 'AUDIT'}">审核</c:when>
+                                                    <c:when test="${n.type == 'NUDGE'}">应援</c:when>
                                                     <c:otherwise>公告</c:otherwise>
                                                 </c:choose>
                                             </span>
@@ -324,10 +325,13 @@
                 }
                 var btn = form.querySelector('button[type="submit"]');
                 if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
-                fetch(form.action, {
+                // 表单内有 name="action" 的隐藏域会覆盖 form.action 属性，必须取原始 action 属性
+                fetch(form.getAttribute('action'), {
                     method: 'POST',
                     body: window.YQBComposer.build(form),
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    // 不自动跟随 302：让服务端 flash 提示保留到 reload 后的页面渲染
+                    redirect: 'manual'
                 }).then(function () {
                     window.location.reload();
                 }).catch(function () {
