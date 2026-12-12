@@ -21,7 +21,7 @@ import java.util.Set;
 public class AuthFilter implements Filter {
 
     private static final Set<String> WHITELIST = new HashSet<>(Arrays.asList(
-            "/", "/index.jsp", "/home", "/login", "/register", "/logout",
+            "/", "/index.jsp", "/home", "/login", "/register", "/logout", "/check-username",
             "/room/list", "/room/detail", "/room/book/list", "/room/queue/list",
             // 在线人数只读接口：未登录访客也能看到房间里有多少人；ping/leave 由 Servlet 自己判断登录态
             "/room/presence", "/room/presence/ping", "/room/presence/leave",

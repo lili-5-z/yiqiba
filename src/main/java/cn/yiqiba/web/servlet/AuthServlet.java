@@ -3,6 +3,7 @@ package cn.yiqiba.web.servlet;
 import cn.yiqiba.entity.User;
 import cn.yiqiba.service.ServiceFactory;
 import cn.yiqiba.util.BusinessException;
+import cn.yiqiba.util.JsonUtil;
 import cn.yiqiba.web.BaseServlet;
 
 import javax.servlet.ServletException;
@@ -11,14 +12,20 @@ import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import javax.servlet.http.HttpSession;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
-/** 登录、注册、退出。 */
-@WebServlet({"/login", "/register", "/logout"})
+/** 登录、注册、退出、账号查重。 */
+@WebServlet({"/login", "/register", "/logout", "/check-username"})
 public class AuthServlet extends BaseServlet {
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String path = req.getServletPath();
+        if ("/check-username".equals(path)) {
+            checkUsername(req, resp);
+            return;
+        }
         if ("/logout".equals(path)) {
             HttpSession session = req.getSession(false);
             if (session != null) {
@@ -93,6 +100,24 @@ public class AuthServlet extends BaseServlet {
             req.setAttribute("email", email);
             req.setAttribute("mode", "register");
             forward(req, resp, "login");
+        }
+    }
+
+    /** 注册页实时查重：返回该账号是否可用。供首页 Ajax 防抖调用。 */
+    private void checkUsername(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String username = param(req, "username");
+        if (username == null || username.isEmpty()) {
+            JsonUtil.fail(resp, 1, "请输入账号");
+            return;
+        }
+        try {
+            boolean taken = ServiceFactory.user().usernameExists(username);
+            Map<String, Object> data = new HashMap<>();
+            data.put("username", username);
+            data.put("available", !taken);
+            JsonUtil.ok(resp, taken ? "该账号已被注册" : "该账号可以使用", data);
+        } catch (BusinessException e) {
+            JsonUtil.fail(resp, 1, e.getMessage());
         }
     }
 

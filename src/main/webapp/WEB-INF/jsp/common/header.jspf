@@ -6,7 +6,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${empty pageTitle ? '一起吧 · 陪伴式同步共伴平台' : pageTitle}</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261211z">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261212a">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23FF7A45'/><text y='72' x='50' text-anchor='middle' font-size='58'>🌿</text></svg>">
 </head>
 <body>

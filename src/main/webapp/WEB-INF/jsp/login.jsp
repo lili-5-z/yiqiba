@@ -129,7 +129,8 @@
                 <div class="field">
                     <label for="reg-username">账号</label>
                     <input class="input" id="reg-username" name="username" value="${username}"
-                           placeholder="3-20 位字母、数字或下划线" required>
+                           placeholder="3-20 位字母、数字或下划线" autocomplete="username" required>
+                    <p class="hint reg-name-tip" id="reg-name-tip" aria-live="polite"></p>
                 </div>
                 <div class="field">
                     <label for="reg-nickname">昵称</label>
@@ -336,6 +337,59 @@
             });
         }
 
+        // ── 账号实时查重：300ms 防抖 + 异步 Ajax，输入时就能知道是否已被占用 ──
+        // 后端接口 GET ${ctx}/check-username?username=xxx 返回 {code, msg, data:{available}}
+        var regNameTip = document.getElementById('reg-name-tip');
+        var checkCtx = window.__CTX__ || '';
+        var checkTimer = null;
+        var checkSeq = 0; // 请求序号，防止先发后到的响应覆盖最新结果
+        var USERNAME_RE = /^[A-Za-z0-9_]{3,20}$/;
+
+        function setRegNameTip(text, color) {
+            if (!regNameTip) { return; }
+            regNameTip.textContent = text || '';
+            regNameTip.style.color = color || '';
+        }
+
+        function runUsernameCheck() {
+            if (!regUsername) { return; }
+            var value = regUsername.value.trim();
+            if (!value) {
+                setRegNameTip('');
+                return;
+            }
+            if (!USERNAME_RE.test(value)) {
+                setRegNameTip('账号需为 3-20 位字母、数字或下划线', 'var(--warning)');
+                return;
+            }
+            var seq = ++checkSeq;
+            setRegNameTip('检查中…', 'var(--muted)');
+            fetch(checkCtx + '/check-username?username=' + encodeURIComponent(value), {
+                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function (resp) {
+                return resp.json();
+            }).then(function (data) {
+                if (seq !== checkSeq) { return; } // 已有更新的请求，丢弃旧结果
+                var available = data && data.data && data.data.available;
+                if (available) {
+                    setRegNameTip('✓ 该账号可以使用', 'var(--primary)');
+                } else {
+                    setRegNameTip('✗ ' + (data && data.msg ? data.msg : '该账号已被注册'), 'var(--danger)');
+                }
+            }).catch(function () {
+                if (seq !== checkSeq) { return; }
+                setRegNameTip('查重服务暂不可用，可稍后重试', 'var(--muted)');
+            });
+        }
+
+        if (regUsername) {
+            regUsername.addEventListener('input', function () {
+                setRegNameTip('');
+                if (checkTimer) { clearTimeout(checkTimer); }
+                checkTimer = setTimeout(runUsernameCheck, 300);
+            });
+        }
+
         // 真正提交后才清理草稿（浏览器原生校验不通过时不会触发 submit），
         // 若注册被服务端拒绝，账号 / 昵称 / 邮箱会由后端回填，不会丢内容。
         if (register) {
@@ -343,6 +397,7 @@
             if (regForm) {
                 regForm.addEventListener('submit', function () {
                     if (regSaveTimer) { clearTimeout(regSaveTimer); }
+                    if (checkTimer) { clearTimeout(checkTimer); }
                     regClearDraft();
                 });
             }
@@ -350,6 +405,10 @@
 
         render(document.getElementById('authStage').getAttribute('data-initial-mode'));
         regRestoreDraft();
+        // 草稿里恢复出账号时，主动查一次，免去用户再敲一下才看到结果
+        if (regUsername && regUsername.value.trim()) {
+            runUsernameCheck();
+        }
     })();
 </script>
 

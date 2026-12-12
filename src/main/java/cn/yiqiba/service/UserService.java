@@ -87,6 +87,15 @@ public class UserService {
         return userDao.findById(userId);
     }
 
+    /**
+     * 判断账号是否已被占用，供注册页实时查重使用。
+     * 格式不合法时抛 BusinessException，调用方据此提示用户先修正输入。
+     */
+    public boolean usernameExists(String username) throws BusinessException {
+        String uname = BeanValidator.username(username);
+        return userDao.findByUsername(uname) != null;
+    }
+
     /** 更新昵称与头像；avatar 传 null 表示保留原头像。 */
     public User updateProfile(long userId, String nickname, String avatar) throws BusinessException {
         String nick = BeanValidator.length(nickname, "昵称", 20);

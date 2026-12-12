@@ -1267,6 +1267,13 @@ html[data-theme="dark"] .book-right::after {
     display: none !important;
 }
 
+/* 账号实时查重提示：为空时不占位，避免表单抖动 */
+.reg-name-tip {
+    min-height: 16px;
+    margin-top: 4px;
+    line-height: 16px;
+}
+
 .link-btn {
     border: 0;
     background: none;
