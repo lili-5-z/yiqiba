@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="${fn:escapeXml(owner.nickname)} 的空间 · 一起吧"/>
+<c:set var="pageTheme" value="picnic"/>
+<c:set var="pageBg" value="space"/>
 <c:set var="activeNav" value="profile"/>
 <%@ include file="common/header.jspf" %>
 
@@ -132,30 +134,104 @@
 
                         <div class="tab-panel active" data-panel="notes">
                             <c:choose>
-                                <c:when test="${empty myPosts}">
+                                <c:when test="${empty myPostFeed}">
                                     <div class="empty"><span class="emoji">✍️</span>还没有发布动态<br><a class="link" href="${ctx}/discover?action=create">去发布 →</a></div>
                                 </c:when>
                                 <c:otherwise>
-                                    <div class="table-wrap">
-                                        <table class="data">
-                                            <thead><tr><th>标题</th><th>状态</th><th>发布时间</th><th>操作</th></tr></thead>
-                                            <tbody>
-                                            <c:forEach var="p" items="${myPosts}">
-                                                <tr>
-                                                    <td style="max-width:320px;overflow:hidden;text-overflow:ellipsis;"><c:out value="${p.title}"/></td>
-                                                    <td>
+                                    <div class="discover-grid my-post-grid">
+                                        <c:forEach var="item" items="${myPostFeed}">
+                                            <div class="post-card" onclick="location.href='${ctx}${item.link}'">
+                                                <div class="post-author">
+                                                    <a class="post-author-link" href="${ctx}/space?id=${item.authorId}"
+                                                       title="进入 TA 的空间" onclick="event.stopPropagation()">
                                                         <c:choose>
-                                                            <c:when test="${p.status == 'APPROVED'}"><span class="badge badge-secondary">已通过</span></c:when>
-                                                            <c:when test="${p.status == 'PENDING'}"><span class="badge badge-warning">审核中</span></c:when>
-                                                            <c:otherwise><span class="badge badge-danger">已驳回</span></c:otherwise>
+                                                            <c:when test="${not empty item.authorAvatar}">
+                                                                <img class="avatar avatar-img" src="${ctx}${item.authorAvatar}" alt="头像">
+                                                            </c:when>
+                                                            <c:otherwise>
+                                                                <span class="avatar">${fn:substring(item.authorName, 0, 1)}</span>
+                                                            </c:otherwise>
                                                         </c:choose>
-                                                    </td>
-                                                    <td><fmt:formatDate value="${p.create_time}" pattern="MM-dd HH:mm"/></td>
-                                                    <td><a class="link" href="${ctx}/discover?action=detail&id=${p.post_id}">查看</a></td>
-                                                </tr>
-                                            </c:forEach>
-                                            </tbody>
-                                        </table>
+                                                        <div class="post-author-meta">
+                                                            <b><c:out value="${item.authorName}"/></b>
+                                                            <small><fmt:formatDate value="${item.createTime}" pattern="MM-dd HH:mm"/></small>
+                                                        </div>
+                                                    </a>
+                                                    <c:choose>
+                                                        <c:when test="${item.status == 'APPROVED'}"><span class="post-tag status-approved">已通过</span></c:when>
+                                                        <c:when test="${item.status == 'PENDING'}"><span class="post-tag status-pending">审核中</span></c:when>
+                                                        <c:otherwise><span class="post-tag status-rejected">已驳回</span></c:otherwise>
+                                                    </c:choose>
+                                                </div>
+
+                                                <c:if test="${not empty item.title}">
+                                                    <h3 class="post-title"><c:out value="${item.title}"/></h3>
+                                                </c:if>
+
+                                                <c:if test="${not empty item.category or not empty item.tags or not empty item.roomTitle}">
+                                                    <div class="post-meta">
+                                                        <c:if test="${not empty item.category}">
+                                                            <span class="post-cat"><c:out value="${item.category}"/></span>
+                                                        </c:if>
+                                                        <c:forEach var="tag" items="${item.tags}">
+                                                            <span class="post-chip">#<c:out value="${tag}"/></span>
+                                                        </c:forEach>
+                                                        <c:if test="${not empty item.roomTitle}">
+                                                            <a class="room-chip" href="${ctx}/room/detail?id=${item.roomId}"
+                                                               onclick="event.stopPropagation()">🪑 <c:out value="${item.roomTitle}"/></a>
+                                                        </c:if>
+                                                    </div>
+                                                </c:if>
+
+                                                <c:if test="${not empty item.excerpt}">
+                                                    <p class="post-excerpt"><c:out value="${item.excerpt}"/></p>
+                                                </c:if>
+
+                                                <c:if test="${not empty item.mediaUrl}">
+                                                    <c:choose>
+                                                        <c:when test="${item.mediaType == 'VIDEO'}">
+                                                            <video class="post-media" controls preload="metadata"
+                                                                   onclick="event.stopPropagation()"
+                                                                   src="${ctx}${item.mediaUrl}"></video>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <img class="post-media" src="${ctx}${item.mediaUrl}" alt="配图">
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                </c:if>
+
+                                                <c:if test="${not empty item.attachmentUrl}">
+                                                    <a class="post-file" href="${ctx}/discover?action=download&id=${item.id}"
+                                                       title="下载附件" onclick="event.stopPropagation()">
+                                                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+                                                             stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                                            <path d="M21 11.5 12.5 20a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7.5-7.5"/>
+                                                        </svg>
+                                                        <span class="post-file-name"><c:out value="${item.attachmentName}"/></span>
+                                                        <span class="post-file-op">下载</span>
+                                                    </a>
+                                                </c:if>
+
+                                                <div class="post-card-foot">
+                                                    <div class="post-actions">
+                                                        <button class="post-act ${item.liked ? 'active' : ''}" type="button"
+                                                                data-post-like="${item.id}" data-liked="${item.liked ? 1 : 0}"
+                                                                onclick="event.stopPropagation()" title="点赞">
+                                                            <span class="post-act-ico" data-like-ico>${item.liked ? '❤️' : '🤍'}</span>
+                                                            <span data-like-count>${item.likeCount}</span>
+                                                        </button>
+                                                        <button class="post-act ${item.favorited ? 'active' : ''}" type="button"
+                                                                data-post-favorite="${item.id}" data-favorited="${item.favorited ? 1 : 0}"
+                                                                onclick="event.stopPropagation()" title="收藏">
+                                                            <span class="post-act-ico" data-favorite-ico>${item.favorited ? '⭐' : '☆'}</span>
+                                                            <span data-favorite-count>${item.favoriteCount}</span>
+                                                        </button>
+                                                        <span class="post-comment-count">💬 ${item.commentCount}</span>
+                                                    </div>
+                                                    <span class="post-more">阅读全文 →</span>
+                                                </div>
+                                            </div>
+                                        </c:forEach>
                                     </div>
                                 </c:otherwise>
                             </c:choose>
@@ -327,5 +403,18 @@
         syncPlaying();
     })();
 </script>
+
+<c:if test="${isOwner and not empty myPostFeed}">
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        if (window.YQB && YQB.bindPostActions) {
+            YQB.bindPostActions({
+                guest: false,
+                loginUrl: '${ctx}/login?redirect=%2Fspace'
+            });
+        }
+    });
+</script>
+</c:if>
 
 <%@ include file="common/foot.jspf" %>

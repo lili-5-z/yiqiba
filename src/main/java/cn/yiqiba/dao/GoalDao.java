@@ -14,7 +14,7 @@ public interface GoalDao {
 
     List<Map<String, Object>> listPublic(String keyword, long viewerId);
 
-    List<Map<String, Object>> listMy(long userId);
+    List<Map<String, Object>> listMy(String keyword, long userId);
 
     List<Map<String, Object>> listAll();
 

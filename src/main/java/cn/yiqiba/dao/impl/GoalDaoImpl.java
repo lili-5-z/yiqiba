@@ -68,10 +68,21 @@ public class GoalDaoImpl extends BaseDao implements GoalDao {
     }
 
     @Override
-    public List<Map<String, Object>> listMy(long userId) {
+    public List<Map<String, Object>> listMy(String keyword, long userId) {
+        StringBuilder sql = new StringBuilder(SELECT)
+                .append("WHERE (g.creator_id=? OR EXISTS(SELECT 1 FROM goal_member m WHERE m.goal_id=g.goal_id AND m.user_id=?)) ");
+        List<Object> params = new ArrayList<>();
+        params.add(userId); // SELECT 里的 joined 参数
+        params.add(userId); // creator_id
+        params.add(userId); // member.user_id
+        if (keyword != null && !keyword.isEmpty()) {
+            sql.append("AND (g.title LIKE ? OR g.description LIKE ?) ");
+            params.add("%" + keyword + "%");
+            params.add("%" + keyword + "%");
+        }
+        sql.append("ORDER BY g.goal_id DESC LIMIT 60");
         try {
-            return qr.query(SELECT + "WHERE g.creator_id=? OR EXISTS(SELECT 1 FROM goal_member m WHERE m.goal_id=g.goal_id AND m.user_id=?) "
-                    + "ORDER BY g.goal_id DESC LIMIT 30", mapList(), userId, userId, userId);
+            return qr.query(sql.toString(), mapList(), params.toArray());
         } catch (Exception e) {
             throw new RuntimeException("查询我的目标失败", e);
         }

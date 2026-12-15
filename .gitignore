@@ -21,3 +21,6 @@ src/main/resources/db.properties
 
 # Windows
 Thumbs.db
+
+# 本地浏览器测试等临时产物
+.tmp/

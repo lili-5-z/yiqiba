@@ -24,6 +24,37 @@ public interface PostDao {
 
     List<Map<String, Object>> listApproved(int limit);
 
+    /** 已审核动态总数（分页用）。 */
+    int countApproved();
+
+    /** 已审核动态分页：按 post_id 倒序，从 offset 起取 limit 条。 */
+    List<Map<String, Object>> listApprovedPaged(int offset, int limit);
+
+    /** 关键词搜索：匹配标题/正文/标签/作者名，已审核，分页。 */
+    int countSearch(String keyword);
+
+    List<Map<String, Object>> search(String keyword, int offset, int limit);
+
+    /** 按标签筛选的分页总数。 */
+    int countByTag(String tag);
+
+    /** 热门动态：已审核，按 点赞*2 + 收藏*2 + 评论 热度降序取前 N 条。 */
+    List<Map<String, Object>> listHot(int limit);
+
+    /** 按标签筛选已审核动态：tags 字段以分隔符存储，做包含匹配。 */
+    List<Map<String, Object>> listByTag(String tag, int limit);
+
+    /** 按标签筛选分页。 */
+    List<Map<String, Object>> listByTagPaged(String tag, int offset, int limit);
+
+    /** 全站标签云：返回所有已审核动态的 tags 原字符串（在 Service 层聚合计数）。 */
+    List<String> listAllTagStrings();
+
+    /** 我收藏的已审核动态总数 / 分页。 */
+    int countFavorites(long userId);
+
+    List<Map<String, Object>> listFavoritesPaged(long userId, int offset, int limit);
+
     List<Map<String, Object>> listPending();
 
     List<Map<String, Object>> listForAudit();

@@ -8,6 +8,9 @@ public interface GoalDailyDao {
 
     List<Map<String, Object>> listTodos(long goalId, long userId, String date);
 
+    /** 跨目标查询某用户某天的待办（附带目标名称），用于目标页待办面板。 */
+    List<Map<String, Object>> listMyTodos(long userId, String date);
+
     long addTodo(long goalId, long userId, String date, String content);
 
     int setTodoDone(long todoId, long userId, String date, boolean done);

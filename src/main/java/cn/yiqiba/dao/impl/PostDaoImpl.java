@@ -120,6 +120,112 @@ public class PostDaoImpl extends BaseDao implements PostDao {
     }
 
     @Override
+    public int countApproved() {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post WHERE status='APPROVED'", new ScalarHandler<Long>());
+            return n == null ? 0 : n.intValue();
+        } catch (Exception e) {
+            throw new RuntimeException("统计动态数量失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listApprovedPaged(int offset, int limit) {
+        try {
+            return qr.query(SELECT + "WHERE p.status='APPROVED' ORDER BY p.post_id DESC LIMIT ? OFFSET ?",
+                    mapList(), limit, offset);
+        } catch (Exception e) {
+            throw new RuntimeException("查询动态列表失败", e);
+        }
+    }
+
+    // 关键词搜索：标题、正文、标签、作者昵称任意命中即可。
+    private static final String SEARCH_WHERE = "WHERE p.status='APPROVED' AND ("
+            + "p.title LIKE ? OR p.content LIKE ? OR p.tags LIKE ? OR u.nickname LIKE ?) ";
+
+    @Override
+    public int countSearch(String keyword) {
+        String kw = "%" + keyword + "%";
+        try {
+            String sql = "SELECT COUNT(*) FROM post p JOIN `user` u ON p.user_id=u.user_id "
+                    + SEARCH_WHERE;
+            Long n = qr.query(sql, new ScalarHandler<Long>(), kw, kw, kw, kw);
+            return n == null ? 0 : n.intValue();
+        } catch (Exception e) {
+            throw new RuntimeException("搜索动态失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> search(String keyword, int offset, int limit) {
+        String kw = "%" + keyword + "%";
+        try {
+            return qr.query(SELECT + SEARCH_WHERE + "ORDER BY p.post_id DESC LIMIT ? OFFSET ?",
+                    mapList(), kw, kw, kw, kw, limit, offset);
+        } catch (Exception e) {
+            throw new RuntimeException("搜索动态失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listHot(int limit) {
+        try {
+            // 热度 = 点赞*2 + 收藏*2 + 评论*1，仅已审核动态
+            String sql = SELECT + "WHERE p.status='APPROVED' "
+                    + "ORDER BY (like_count*2 + favorite_count*2 + comment_count) DESC, p.post_id DESC LIMIT ?";
+            return qr.query(sql, mapList(), limit);
+        } catch (Exception e) {
+            throw new RuntimeException("查询热门动态失败", e);
+        }
+    }
+
+    // tags 用多种分隔符存储；统一成逗号后判断 ,tag, 是否出现在 ,tags, 中，避免子串误命中。
+    private static final String TAG_MATCH = "p.status='APPROVED' AND "
+            + "CONCAT(',', REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(p.tags, '，', ','), '、', ','), '；', ','), ';', ','), ' ', ''), ',') "
+            + "LIKE ?";
+
+    @Override
+    public List<Map<String, Object>> listByTag(String tag, int limit) {
+        try {
+            return qr.query(SELECT + "WHERE " + TAG_MATCH + " ORDER BY p.post_id DESC LIMIT ?",
+                    mapList(), "%," + tag + ",%", limit);
+        } catch (Exception e) {
+            throw new RuntimeException("按标签查询动态失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listByTagPaged(String tag, int offset, int limit) {
+        try {
+            return qr.query(SELECT + "WHERE " + TAG_MATCH + " ORDER BY p.post_id DESC LIMIT ? OFFSET ?",
+                    mapList(), "%," + tag + ",%", limit, offset);
+        } catch (Exception e) {
+            throw new RuntimeException("按标签查询动态失败", e);
+        }
+    }
+
+    @Override
+    public int countByTag(String tag) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post p WHERE " + TAG_MATCH,
+                    new ScalarHandler<Long>(), "%," + tag + ",%");
+            return n == null ? 0 : n.intValue();
+        } catch (Exception e) {
+            throw new RuntimeException("按标签统计动态失败", e);
+        }
+    }
+
+    @Override
+    public List<String> listAllTagStrings() {
+        try {
+            return qr.query("SELECT tags FROM post WHERE status='APPROVED' AND tags IS NOT NULL AND tags<>''",
+                    new org.apache.commons.dbutils.handlers.ColumnListHandler<String>("tags"));
+        } catch (Exception e) {
+            throw new RuntimeException("查询标签云失败", e);
+        }
+    }
+
+    @Override
     public List<Map<String, Object>> listPending() {
         try {
             return qr.query(SELECT + "WHERE p.status='PENDING' ORDER BY p.post_id", mapList());
@@ -388,6 +494,32 @@ public class PostDaoImpl extends BaseDao implements PostDao {
                             + "WHERE f.user_id=? AND p.status='APPROVED' "
                             + "ORDER BY f.create_time DESC LIMIT ?",
                     mapList(), userId, limit);
+        } catch (Exception e) {
+            throw new RuntimeException("查询收藏动态失败", e);
+        }
+    }
+
+    @Override
+    public int countFavorites(long userId) {
+        try {
+            Long n = qr.query("SELECT COUNT(*) FROM post_favorite f JOIN post p ON p.post_id=f.post_id "
+                            + "WHERE f.user_id=? AND p.status='APPROVED'",
+                    new ScalarHandler<Long>(), userId);
+            return n == null ? 0 : n.intValue();
+        } catch (Exception e) {
+            throw new RuntimeException("统计收藏动态失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listFavoritesPaged(long userId, int offset, int limit) {
+        try {
+            return qr.query("SELECT " + FIELDS + "FROM post_favorite f JOIN post p ON p.post_id=f.post_id "
+                            + "JOIN `user` u ON p.user_id=u.user_id "
+                            + "LEFT JOIN room r ON p.room_id=r.room_id "
+                            + "WHERE f.user_id=? AND p.status='APPROVED' "
+                            + "ORDER BY f.create_time DESC LIMIT ? OFFSET ?",
+                    mapList(), userId, limit, offset);
         } catch (Exception e) {
             throw new RuntimeException("查询收藏动态失败", e);
         }

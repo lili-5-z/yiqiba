@@ -4,10 +4,13 @@ import cn.yiqiba.entity.User;
 import cn.yiqiba.service.ServiceFactory;
 import cn.yiqiba.util.BusinessException;
 import cn.yiqiba.util.JsonUtil;
+import cn.yiqiba.util.SpaceUploads;
 import cn.yiqiba.web.BaseServlet;
 
 import javax.servlet.ServletException;
+import javax.servlet.annotation.MultipartConfig;
 import javax.servlet.annotation.WebServlet;
+import javax.servlet.http.Part;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -18,6 +21,7 @@ import java.util.Map;
 
 /** 共享目标：列表、详情、创建与加入。 */
 @WebServlet("/goal/*")
+@MultipartConfig(maxFileSize = 5L * 1024 * 1024, maxRequestSize = 8L * 1024 * 1024)
 public class GoalServlet extends BaseServlet {
 
     @Override
@@ -66,8 +70,22 @@ public class GoalServlet extends BaseServlet {
                 forward(req, resp, "goal-create");
                 return;
             }
-            req.setAttribute("keyword", param(req, "keyword"));
-            req.setAttribute("goals", ServiceFactory.goal().listPublic(param(req, "keyword"), viewerId));
+            String keyword = param(req, "keyword");
+            String filter = param(req, "filter");
+            if (filter == null || !"mine".equals(filter)) { filter = "all"; }
+            req.setAttribute("keyword", keyword);
+            req.setAttribute("filter", filter);
+            if ("mine".equals(filter) && user != null) {
+                req.setAttribute("goals", ServiceFactory.goal().listMy(keyword, viewerId));
+            } else {
+                req.setAttribute("goals", ServiceFactory.goal().listPublic(keyword, viewerId));
+            }
+            // 顶部轮播区数据
+            req.setAttribute("myLongGoal", ServiceFactory.goal().myLongGoal(viewerId));
+            req.setAttribute("hotGoal", ServiceFactory.goal().dailyHotGoal(keyword, viewerId));
+            req.setAttribute("dailyStory", ServiceFactory.goal().dailyStory());
+            req.setAttribute("myTodos", ServiceFactory.goal().myTodos(viewerId));
+            req.setAttribute("todayStr", LocalDate.now().toString());
             forward(req, resp, "goals");
         } catch (BusinessException e) {
             req.setAttribute("errorMessage", e.getMessage());
@@ -80,6 +98,27 @@ public class GoalServlet extends BaseServlet {
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String action = req.getPathInfo() == null ? "" : req.getPathInfo();
         User user = currentUser(req);
+        if ("/long-goal/save".equals(action)) {
+            if (user == null) {
+                JsonUtil.fail(resp, "请先登录");
+                return;
+            }
+            try {
+                String imageUrl = null;
+                Part part = req.getPart("image");
+                if (part != null && part.getSize() > 0) {
+                    imageUrl = SpaceUploads.saveImage(part, req);
+                }
+                ServiceFactory.goal().saveLongGoal(user.getUserId(), param(req, "title"),
+                        param(req, "content"), imageUrl);
+                JsonUtil.ok(resp, "长期目标已保存");
+            } catch (BusinessException e) {
+                JsonUtil.fail(resp, e.getMessage());
+            } catch (Exception e) {
+                JsonUtil.fail(resp, "图片保存失败");
+            }
+            return;
+        }
         if ("/create".equals(action)) {
             try {
                 long goalId = ServiceFactory.goal().create(user.getUserId(), param(req, "title"),

@@ -21,6 +21,21 @@ public class GoalDailyDaoImpl extends BaseDao implements GoalDailyDao {
     }
 
     @Override
+    public List<Map<String, Object>> listMyTodos(long userId, String date) {
+        try {
+            return qr.query("SELECT t.todo_id, t.goal_id, t.content, "
+                            + "CASE WHEN t.done=1 THEN '1' ELSE '0' END AS done, "
+                            + "g.title AS goal_title "
+                            + "FROM goal_todo t JOIN goal g ON g.goal_id=t.goal_id "
+                            + "WHERE t.user_id=? AND t.todo_date=? "
+                            + "ORDER BY t.done, t.todo_id",
+                    mapList(), userId, date);
+        } catch (Exception e) {
+            throw new RuntimeException("查询我的待办失败", e);
+        }
+    }
+
+    @Override
     public long addTodo(long goalId, long userId, String date, String content) {
         try {
             Number key = qr.insert("INSERT INTO goal_todo(goal_id,user_id,todo_date,content) VALUES(?,?,?,?)",

@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="发起共享目标 · 一起吧"/>
+<c:set var="pageTheme" value="outing"/>
+<c:set var="pageBg" value="goals"/>
 <c:set var="activeNav" value="goals"/>
 <%@ include file="common/header.jspf" %>
 

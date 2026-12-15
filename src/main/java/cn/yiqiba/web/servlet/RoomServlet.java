@@ -31,6 +31,9 @@ import java.util.Map;
 @MultipartConfig(maxFileSize = 20L * 1024 * 1024, maxRequestSize = 25L * 1024 * 1024)
 public class RoomServlet extends BaseServlet {
 
+    /** 房间列表每页条数。 */
+    private static final int PAGE_SIZE = 20;
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         String action = req.getPathInfo() == null ? "/list" : req.getPathInfo();
@@ -186,9 +189,35 @@ public class RoomServlet extends BaseServlet {
                 }
                 return;
             }
-            req.setAttribute("roomType", param(req, "type"));
-            req.setAttribute("keyword", param(req, "keyword"));
-            req.setAttribute("rooms", ServiceFactory.room().listPublic(param(req, "type"), param(req, "keyword"), viewerId));
+            String roomType = param(req, "type");
+            String keyword = param(req, "keyword");
+            String filter = param(req, "filter");
+            if (filter == null || filter.isEmpty()) { filter = "all"; }
+            if (!"active".equals(filter) && !"available".equals(filter)
+                    && !"mine".equals(filter)) { filter = "all"; }
+            String sort = param(req, "sort");
+            if (sort == null || sort.isEmpty()) { sort = "hot"; }
+            if (!"newest".equals(sort)) { sort = "hot"; }
+            int page = 1;
+            try {
+                String p = param(req, "page");
+                if (p != null && !p.isEmpty()) { page = Integer.parseInt(p); }
+            } catch (NumberFormatException ignore) { page = 1; }
+            if (page < 1) { page = 1; }
+            long total = ServiceFactory.room().countPublic(roomType, keyword, filter, sort, viewerId);
+            int totalPages = (int) Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
+            if (page > totalPages) { page = totalPages; }
+            int offset = (page - 1) * PAGE_SIZE;
+            req.setAttribute("roomType", roomType);
+            req.setAttribute("keyword", keyword);
+            req.setAttribute("filter", filter);
+            req.setAttribute("sort", sort);
+            req.setAttribute("featuredRooms", ServiceFactory.room().listFeatured(5, viewerId));
+            req.setAttribute("rooms", ServiceFactory.room().listPublicPaged(
+                    roomType, keyword, filter, sort, viewerId, offset, PAGE_SIZE));
+            req.setAttribute("page", page);
+            req.setAttribute("totalPages", totalPages);
+            req.setAttribute("total", total);
             forward(req, resp, "rooms");
         } catch (BusinessException e) {
             req.setAttribute("errorMessage", e.getMessage());

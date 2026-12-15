@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="${goal.title} · 共享目标"/>
+<c:set var="pageTheme" value="outing"/>
+<c:set var="pageBg" value="goals"/>
 <c:set var="activeNav" value="goals"/>
 <c:set var="isCreator" value="${not empty sessionScope.loginUser && goal.creator_id == sessionScope.loginUser.userId}"/>
 <c:set var="isJoined" value="${not empty sessionScope.loginUser && goal.joined == 1}"/>
@@ -12,6 +14,14 @@
     <div class="detail-grid">
         <main class="main-col">
             <section class="detail-hero">
+                <a class="detail-back" href="${ctx}/goal/list" title="返回目标列表"
+                   onclick="if(history.length>1){history.back();return false;}">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                         stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M15 18l-6-6 6-6"/>
+                    </svg>
+                    <span>返回</span>
+                </a>
                 <div class="topic">
                     <span class="goal-emoji" style="width:56px;height:56px;font-size:27px;">🎯</span>
                     <div class="grow">

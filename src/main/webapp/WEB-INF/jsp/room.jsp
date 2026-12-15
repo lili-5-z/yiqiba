@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="${room.title} · 一起吧"/>
+<c:set var="pageTheme" value="tableware"/>
+<c:set var="pageBg" value="rooms"/>
 <c:set var="activeNav" value="rooms"/>
 <c:set var="isOwner" value="${not empty sessionScope.loginUser && room.owner_id == sessionScope.loginUser.userId}"/>
 <c:set var="isJoined" value="${isOwner || (not empty sessionScope.loginUser && room.joined == 1)}"/>

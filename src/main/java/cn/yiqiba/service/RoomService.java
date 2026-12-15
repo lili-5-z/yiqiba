@@ -302,6 +302,21 @@ public class RoomService {
         return roomDao.listPublic(roomType, keyword, viewerId);
     }
 
+    public List<Map<String, Object>> listPublicPaged(String roomType, String keyword, String filter, String sort,
+                                                     long viewerId, int offset, int limit) {
+        roomDao.releaseExpiredBans();
+        return roomDao.listPublicPaged(roomType, keyword, filter, sort, viewerId, offset, limit);
+    }
+
+    public long countPublic(String roomType, String keyword, String filter, String sort, long viewerId) {
+        return roomDao.countPublic(roomType, keyword, filter, sort, viewerId);
+    }
+
+    public List<Map<String, Object>> listFeatured(int limit, long viewerId) {
+        roomDao.releaseExpiredBans();
+        return roomDao.listFeatured(limit, viewerId);
+    }
+
     public List<Map<String, Object>> listMy(long userId) {
         roomDao.releaseExpiredBans();
         return roomDao.listMy(userId);

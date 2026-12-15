@@ -86,7 +86,9 @@ public class SpaceServlet extends BaseServlet {
             req.setAttribute("focusStats", ServiceFactory.focus().stats(ownerId));
             req.setAttribute("myRooms", ServiceFactory.room().listMy(ownerId));
             req.setAttribute("myGoals", ServiceFactory.goal().listMy(ownerId));
-            req.setAttribute("myPosts", ServiceFactory.post().listByUser(ownerId));
+            List<Map<String, Object>> rawPosts = ServiceFactory.post().listByUser(ownerId);
+            req.setAttribute("myPosts", rawPosts);
+            req.setAttribute("myPostFeed", ServiceFactory.post().buildFeed(loginUser, rawPosts));
         } else if (page.isEmpty()) {
             List<Map<String, Object>> rooms = ServiceFactory.room().listMy(ownerId);
             rooms.removeIf(room -> {

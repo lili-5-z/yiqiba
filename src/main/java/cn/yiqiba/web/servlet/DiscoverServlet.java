@@ -37,6 +37,7 @@ import java.util.Map;
 public class DiscoverServlet extends BaseServlet {
 
     private static final List<String> VIDEO_EXT = Arrays.asList("mp4", "webm");
+    private static final int PAGE_SIZE = 16;
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -61,6 +62,8 @@ public class DiscoverServlet extends BaseServlet {
                 req.setAttribute("post", ServiceFactory.post().detail(id, user));
                 req.setAttribute("comments", ServiceFactory.post().comments(id,
                         user == null ? 0L : user.getUserId()));
+                req.setAttribute("tagCloud", ServiceFactory.post().tagCloud(48));
+                req.setAttribute("hotPosts", ServiceFactory.post().hotFeed(user, 30));
                 req.setAttribute("loginUser", user);
                 forward(req, resp, "discover-detail");
             } catch (BusinessException e) {
@@ -108,16 +111,55 @@ public class DiscoverServlet extends BaseServlet {
             return;
         }
         boolean favoritesOnly = "favorite".equals(param(req, "filter"));
+        String activeTag = param(req, "tag");
+        if (activeTag != null) { activeTag = activeTag.trim(); }
+        if (activeTag != null && activeTag.isEmpty()) { activeTag = null; }
+        String keyword = param(req, "keyword");
+        if (keyword != null) { keyword = keyword.trim(); }
+        if (keyword != null && keyword.isEmpty()) { keyword = null; }
+
+        // 分页参数：当前页从 1 起，越界时夹到合法范围
+        int page = 1;
+        try {
+            String p = param(req, "page");
+            if (p != null) { page = Integer.parseInt(p); }
+        } catch (NumberFormatException e) { page = 1; }
+        if (page < 1) { page = 1; }
+        int offset = (page - 1) * PAGE_SIZE;
+
+        int total;
         if (favoritesOnly) {
             if (user == null) {
                 redirect(req, resp, "/login?redirect=%2Fdiscover%3Ffilter%3Dfavorite");
                 return;
             }
-            req.setAttribute("feed", buildFeed(user, ServiceFactory.post().myFavorites(user.getUserId())));
+            total = ServiceFactory.post().countFavorites(user.getUserId());
+        } else if (keyword != null) {
+            total = ServiceFactory.post().countSearch(keyword);
+        } else if (activeTag != null) {
+            total = ServiceFactory.post().countByTag(activeTag);
         } else {
-            req.setAttribute("feed", buildFeed(user, ServiceFactory.post().listApproved()));
+            total = ServiceFactory.post().countApproved();
+        }
+        int totalPages = (int) Math.ceil(total / (double) PAGE_SIZE);
+        if (totalPages < 1) { totalPages = 1; }
+        if (page > totalPages) { page = totalPages; offset = (page - 1) * PAGE_SIZE; }
+
+        if (favoritesOnly) {
+            req.setAttribute("feed", ServiceFactory.post().myFavoritesPaged(user, user.getUserId(), offset, PAGE_SIZE));
+        } else if (keyword != null) {
+            req.setAttribute("feed", ServiceFactory.post().searchFeed(user, keyword, offset, PAGE_SIZE));
+        } else if (activeTag != null) {
+            req.setAttribute("feed", ServiceFactory.post().feedByTag(user, activeTag, offset, PAGE_SIZE));
+        } else {
+            req.setAttribute("feed", ServiceFactory.post().feedPaged(user, offset, PAGE_SIZE));
         }
         req.setAttribute("favoritesOnly", favoritesOnly);
+        req.setAttribute("activeTag", activeTag);
+        req.setAttribute("keyword", keyword);
+        req.setAttribute("page", page);
+        req.setAttribute("totalPages", totalPages);
+        req.setAttribute("total", total);
         req.setAttribute("loginUser", user);
         forward(req, resp, "discover");
     }

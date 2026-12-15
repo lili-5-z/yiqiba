@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="生活 · ${fn:escapeXml(owner.nickname)} 的空间"/>
+<c:set var="pageTheme" value="picnic"/>
+<c:set var="pageBg" value="space"/>
 <c:set var="activeNav" value="profile"/>
 <%@ include file="common/header.jspf" %>
 

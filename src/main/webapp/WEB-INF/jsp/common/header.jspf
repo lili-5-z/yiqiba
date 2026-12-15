@@ -1,19 +1,19 @@
 <%@ page pageEncoding="UTF-8" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="${cookie.theme.value == 'dark' ? 'dark' : 'light'}">
+<html lang="zh-CN" data-theme="${cookie.theme.value == 'dark' ? 'dark' : 'light'}" data-page-theme="${empty pageTheme ? 'picnic' : pageTheme}" data-bg="${empty pageBg ? '' : pageBg}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${empty pageTitle ? '一起吧 · 陪伴式同步共伴平台' : pageTitle}</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261212a">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%23FF7A45'/><text y='72' x='50' text-anchor='middle' font-size='58'>🌿</text></svg>">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261214x">
+    <link rel="icon" type="image/png" href="${ctx}/static/images/logo-cool.png">
 </head>
 <body>
 <script>window.__CTX__ = '${ctx}';</script>
 <nav class="navbar">
     <a class="brand" href="${ctx}/home">
-        <span class="brand-mark">🌿</span>
+        <span class="brand-mark"><img src="${ctx}/static/images/logo-cool.png" alt="一起吧"></span>
         <span class="full">一起吧</span>
     </a>
     <div class="nav-links">

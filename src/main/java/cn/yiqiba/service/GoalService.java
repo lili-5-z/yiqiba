@@ -4,10 +4,12 @@ import cn.yiqiba.dao.CheckinDao;
 import cn.yiqiba.dao.GoalDailyDao;
 import cn.yiqiba.dao.GoalDao;
 import cn.yiqiba.dao.GoalNudgeDao;
+import cn.yiqiba.dao.UserLongGoalDao;
 import cn.yiqiba.dao.impl.CheckinDaoImpl;
 import cn.yiqiba.dao.impl.GoalDailyDaoImpl;
 import cn.yiqiba.dao.impl.GoalDaoImpl;
 import cn.yiqiba.dao.impl.GoalNudgeDaoImpl;
+import cn.yiqiba.dao.impl.UserLongGoalDaoImpl;
 import cn.yiqiba.entity.Checkin;
 import cn.yiqiba.entity.Goal;
 import cn.yiqiba.entity.User;
@@ -83,8 +85,72 @@ public class GoalService {
         return goalDao.listPublic(keyword, viewerId);
     }
 
+    /** 个人自定义长期目标（未登录返回 null）。 */
+    private final UserLongGoalDao longGoalDao = new UserLongGoalDaoImpl();
+
+    public Map<String, Object> myLongGoal(long userId) {
+        return userId <= 0 ? null : longGoalDao.findByUser(userId);
+    }
+
+    /** 保存个人长期目标：标题必填，内容与图片至少有一项。 */
+    public void saveLongGoal(long userId, String title, String content, String imageUrl) throws BusinessException {
+        String t = BeanValidator.length(title, "目标名称", 60);
+        String c = content == null ? null : content.trim();
+        if (c != null && c.length() > 500) {
+            throw new BusinessException("目标文字不能超过 500 个字符");
+        }
+        if ((c == null || c.isEmpty()) && (imageUrl == null || imageUrl.isEmpty())) {
+            throw new BusinessException("请填写文字或上传图片");
+        }
+        longGoalDao.save(userId, t, c, imageUrl);
+    }
+
+    /** 目标页轮播：每天按日期从热门目标里轮换一个。 */
+    public Map<String, Object> dailyHotGoal(String keyword, long viewerId) {
+        List<Map<String, Object>> all = goalDao.listPublic(keyword, viewerId);
+        if (all == null || all.isEmpty()) { return null; }
+        List<Map<String, Object>> hot = new ArrayList<>(all);
+        hot.sort((a, b) -> {
+            int ac = ((Number) a.get("member_count")).intValue();
+            int bc = ((Number) b.get("member_count")).intValue();
+            return Integer.compare(bc, ac);
+        });
+        int top = Math.min(5, hot.size());
+        int index = Math.floorMod((int) LocalDate.now().toEpochDay(), top);
+        return hot.get(index);
+    }
+
+    /** 目标页轮播：每天按日期轮换一条励志故事。 */
+    public Map<String, Object> dailyStory() {
+        int index = Math.floorMod((int) LocalDate.now().toEpochDay(), STORIES.length);
+        String[] parts = STORIES[index].split("\\|", 2);
+        Map<String, Object> story = new LinkedHashMap<>();
+        story.put("title", parts[0]);
+        story.put("content", parts[1]);
+        return story;
+    }
+
+    private static final String[] STORIES = {
+            "把大目标拆小|一位跑者想把\"每天跑10公里\"坚持一年，总是第三天就放弃。后来他改成\"穿上跑鞋出门\"，反而跑完了全程。真正难的不是距离，是开始。",
+            "慢一点也没关系|竹子用了四年只长三厘米，第五年开始每天长三十厘米。你今天看不到进展，不代表根没有在土里蔓延。",
+            "和别人一起走|一个人容易放弃，一群人容易坚持。找几个同路的人，把孤独的坚持变成热闹的陪伴。",
+            "允许偶尔停顿|断了一天不代表全盘皆输。真正毁掉计划的不是中断，而是中断后的自我责备。今天继续就好。",
+            "记录本身就是力量|每天写下一件小事，一个月后回头看，你会发现自己已经走了很远。进步常常藏在细节里。",
+            "先完成再完美|不必等到准备万全才开始。先交出一个粗糙的版本，再慢慢打磨，远比停在原地等待强。",
+            "专注当下这一步|不必一直盯着终点。把注意力放在今天能做完的那一件小事上，日子会自己把路铺开。"
+    };
+
+    /** 目标页待办面板：当前用户今天跨目标的待办。 */
+    public List<Map<String, Object>> myTodos(long userId) {
+        return userId <= 0 ? new ArrayList<>() : dailyDao.listMyTodos(userId, LocalDate.now().toString());
+    }
+
+    public List<Map<String, Object>> listMy(String keyword, long userId) {
+        return userId <= 0 ? new ArrayList<>() : goalDao.listMy(keyword, userId);
+    }
+
     public List<Map<String, Object>> listMy(long userId) {
-        return goalDao.listMy(userId);
+        return listMy(null, userId);
     }
 
     public List<Map<String, Object>> listAll() {

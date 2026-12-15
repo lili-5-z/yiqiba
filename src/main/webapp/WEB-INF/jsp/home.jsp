@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="一起吧 · 陪伴式同步共伴平台"/>
+<c:set var="pageTheme" value="picnic"/>
+<c:set var="pageBg" value="home"/>
 <c:set var="activeNav" value="home"/>
 <%@ include file="common/header.jspf" %>
 
@@ -83,7 +85,7 @@
                     </c:when>
                     <c:otherwise>
                         <div class="room-grid">
-                            <c:forEach var="r" items="${rooms}" end="3">
+                            <c:forEach var="r" items="${rooms}" end="2">
                                 <a class="room-card type-${r.room_type}" href="${ctx}/room/detail?id=${r.room_id}">
                                     <div class="room-card-top">
                                         <div class="flex gap-10">

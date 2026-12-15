@@ -3,30 +3,22 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="动态详情 · 一起吧"/>
+<c:set var="pageTheme" value="vase"/>
+<c:set var="pageBg" value="post-detail"/>
 <c:set var="activeNav" value="discover"/>
 <%@ include file="common/header.jspf" %>
 
 <div class="page detail-page">
-    <a class="link detail-back" href="${ctx}/discover">← 返回发现</a>
-
+  <div class="detail-layout">
+    <div class="detail-main">
     <article class="card detail-article">
-        <header class="detail-head">
-            <a class="post-author-link" href="${ctx}/space?id=${post.user_id}" title="进入 TA 的空间">
-                <c:choose>
-                    <c:when test="${not empty post.author_avatar}">
-                        <img class="avatar avatar-img" src="${ctx}${post.author_avatar}" alt="头像">
-                    </c:when>
-                    <c:otherwise>
-                        <span class="avatar">${fn:substring(post.author_name, 0, 1)}</span>
-                    </c:otherwise>
-                </c:choose>
-                <div class="post-author-meta">
-                    <b><c:out value="${post.author_name}"/></b>
-                    <small><fmt:formatDate value="${post.create_time}" pattern="yyyy-MM-dd HH:mm"/></small>
-                </div>
-            </a>
-        </header>
-
+        <a class="detail-back" href="${ctx}/discover" title="返回发现">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 18l-6-6 6-6"/>
+            </svg>
+            <span>返回</span>
+        </a>
         <c:if test="${not empty post.title}">
             <h1 class="detail-title"><c:out value="${post.title}"/></h1>
         </c:if>
@@ -211,9 +203,143 @@
             </c:choose>
         </div>
     </section>
+    </div><!-- /detail-main -->
+
+    <aside class="detail-side">
+        <!-- 关于作者 -->
+        <section class="card side-card about-author">
+            <h3 class="side-title">关于作者</h3>
+            <a class="author-card-link" href="${ctx}/space?id=${post.user_id}" title="进入 TA 的空间">
+                <c:choose>
+                    <c:when test="${not empty post.author_avatar}">
+                        <img class="avatar author-avatar" src="${ctx}${post.author_avatar}" alt="头像">
+                    </c:when>
+                    <c:otherwise>
+                        <span class="avatar author-avatar">${fn:substring(post.author_name, 0, 1)}</span>
+                    </c:otherwise>
+                </c:choose>
+                <div class="author-info">
+                    <b><c:out value="${post.author_name}"/></b>
+                    <small>发表于 <fmt:formatDate value="${post.create_time}" pattern="yyyy-MM-dd"/></small>
+                </div>
+            </a>
+        </section>
+
+        <!-- 标签云球 -->
+        <section class="card side-card tag-cloud-card">
+            <h3 class="side-title">标签云</h3>
+            <div class="tag-sphere-stage" id="tagSphereStage">
+                <div class="tag-sphere" id="tagSphere">
+                    <c:forEach var="t" items="${tagCloud}">
+                        <c:url var="tagUrl" value="/discover">
+                            <c:param name="tag" value="${t.name}"/>
+                        </c:url>
+                        <a class="tag-sphere-item weight-${t.weight}" href="${tagUrl}"
+                           data-tag="<c:out value='${t.name}'/>" title="<c:out value='${t.name}'/> · ${t.count} 篇">#<c:out value="${t.name}"/></a>
+                    </c:forEach>
+                </div>
+            </div>
+            <p class="tag-cloud-hint">点击标签查看相关动态</p>
+        </section>
+
+        <!-- 热门动态 -->
+        <section class="card side-card hot-posts-card">
+            <h3 class="side-title">🔥 热门动态</h3>
+            <c:choose>
+                <c:when test="${empty hotPosts}">
+                    <div class="empty side-empty"><span class="emoji">🌱</span>还没有热门动态</div>
+                </c:when>
+                <c:otherwise>
+                    <ul class="hot-list">
+                        <c:forEach var="hp" items="${hotPosts}" varStatus="st">
+                            <li class="hot-item">
+                                <span class="hot-rank ${st.index < 3 ? 'top' : ''}">${st.index + 1}</span>
+                                <a class="hot-link" href="${ctx}${hp.link}" title="<c:out value='${hp.title}'/>">
+                                    <span class="hot-title"><c:out value="${empty hp.title ? hp.excerpt : hp.title}"/></span>
+                                    <span class="hot-meta">
+                                        <c:if test="${not empty hp.authorName}"><c:out value="${hp.authorName}"/> · </c:if>❤ ${hp.likeCount} &nbsp; 💬 ${hp.commentCount}
+                                    </span>
+                                </a>
+                            </li>
+                        </c:forEach>
+                    </ul>
+                </c:otherwise>
+            </c:choose>
+        </section>
+    </aside>
+  </div>
 </div>
 
 <script>
+    // 标签云球：斐波那契球面分布 + JS 逐帧投影。文字始终正向可读、背面淡出、点击准确；hover 暂停。
+    (function () {
+        var sphere = document.getElementById('tagSphere');
+        var stage = document.getElementById('tagSphereStage');
+        if (!sphere || !stage) { return; }
+        var items = Array.prototype.slice.call(sphere.querySelectorAll('.tag-sphere-item'));
+        var n = items.length;
+        if (!n) { return; }
+
+        var radius = Math.min(120, Math.max(80, (stage.clientWidth || 280) * 0.38));
+        var golden = Math.PI * (3 - Math.sqrt(5));
+        // 红橙黄绿青蓝紫七色轮换；字号仍由权重决定，颜色按序分配避免整片单色。
+        var RAINBOW = ['#e5484d', '#f5761a', '#e8b216', '#2fa84f', '#12a5a5', '#3b7de8', '#9b59d0'];
+        var pts = [];
+        for (var i = 0; i < n; i++) {
+            var y = n === 1 ? 0 : 1 - (i / (n - 1)) * 2;
+            var r = Math.sqrt(Math.max(0, 1 - y * y));
+            var theta = golden * i;
+            var el = items[i];
+            el.style.color = RAINBOW[i % RAINBOW.length];
+            pts.push({ x: Math.cos(theta) * r, y: y, z: Math.sin(theta) * r, el: el });
+        }
+
+        // 绕倾斜轴旋转：若只绕 Y 轴，位于球极点的标签（x=z=0，如 #111111）会落在旋转轴上永远不动。
+        // 采用 Rodrigues 旋转公式绕一条倾斜轴转动，极点标签也会画出小圆轨迹。
+        var ax = 0.28, ay = 1, az = 0.36;
+        var al = Math.sqrt(ax * ax + ay * ay + az * az);
+        ax /= al; ay /= al; az /= al;
+
+        var angle = 0.4, paused = false, raf;
+        stage.addEventListener('mouseenter', function () { paused = true; });
+        stage.addEventListener('mouseleave', function () { paused = false; });
+
+        function render() {
+            var cx = stage.clientWidth / 2, cy = stage.clientHeight / 2;
+            var cos = Math.cos(angle), sin = Math.sin(angle);
+            for (var i = 0; i < pts.length; i++) {
+                var p = pts[i];
+                // v' = v*cos + (k×v)*sin + k*(k·v)*(1-cos)
+                var dot = ax * p.x + ay * p.y + az * p.z;
+                var crx = ay * p.z - az * p.y;
+                var cry = az * p.x - ax * p.z;
+                var crz = ax * p.y - ay * p.x;
+                var kd = dot * (1 - cos);
+                var xr = p.x * cos + crx * sin + ax * kd;
+                var yr = p.y * cos + cry * sin + ay * kd;
+                var zr = p.z * cos + crz * sin + az * kd;
+                var scale = 0.62 + ((zr + 1) / 2) * 0.72;   // 0.62 ~ 1.34
+                var opacity = 0.32 + ((zr + 1) / 2) * 0.68; // 0.32 ~ 1
+                var sx = cx + xr * radius;
+                var sy = cy + yr * radius;
+                p.el.style.transform = 'translate(-50%, -50%) translate(' + sx.toFixed(1) + 'px,' + sy.toFixed(1) + 'px) scale(' + scale.toFixed(3) + ')';
+                p.el.style.opacity = opacity.toFixed(3);
+                p.el.style.zIndex = String(Math.round((zr + 1) * 100));
+            }
+        }
+        function tick() {
+            if (!paused) { angle += 0.0045; }
+            render();
+            raf = window.requestAnimationFrame(tick);
+        }
+        render();
+        raf = window.requestAnimationFrame(tick);
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) { window.cancelAnimationFrame(raf); }
+            else { raf = window.requestAnimationFrame(tick); }
+        });
+    })();
+
     document.addEventListener('DOMContentLoaded', function () {
         window.YQB.bindPostActions({
             guest: ${empty sessionScope.loginUser},

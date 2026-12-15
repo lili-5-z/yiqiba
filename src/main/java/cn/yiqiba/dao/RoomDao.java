@@ -16,6 +16,16 @@ public interface RoomDao {
 
     List<Map<String, Object>> listPublic(String roomType, String keyword, long viewerId);
 
+    /** 公共房间分页列表（支持筛选与排序）。filter: all/active/available/mine；sort: hot/newest。 */
+    List<Map<String, Object>> listPublicPaged(String roomType, String keyword, String filter, String sort,
+                                              long viewerId, int offset, int limit);
+
+    /** 公共房间总数（用于分页，条件与 listPublicPaged 一致）。 */
+    long countPublic(String roomType, String keyword, String filter, String sort, long viewerId);
+
+    /** 热门房间：进行中优先、成员数降序，取前 N 个。 */
+    List<Map<String, Object>> listFeatured(int limit, long viewerId);
+
     List<Map<String, Object>> listByOwner(long ownerId);
 
     List<Map<String, Object>> listMy(long userId);

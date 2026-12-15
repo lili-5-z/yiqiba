@@ -436,9 +436,151 @@ public class PostService {
         return postDao.listApproved(60);
     }
 
+    /** 热门动态（已按热度排序），加工成 feed 供侧栏复用。 */
+    public List<Map<String, Object>> hotFeed(User viewer, int limit) {
+        return buildFeed(viewer, postDao.listHot(limit));
+    }
+
+    /** 按标签筛选已审核动态，加工成 feed。 */
+    public List<Map<String, Object>> feedByTag(User viewer, String tag, int limit) {
+        return buildFeed(viewer, postDao.listByTag(tag, limit));
+    }
+
+    /**
+     * 全站标签云：聚合所有已审核动态的标签计数。
+     * 返回 [{name, count, weight}]，weight=1..5 的相对热度（用于球的字号/颜色）。
+     */
+    public List<Map<String, Object>> tagCloud(int limit) {
+        java.util.Map<String, Integer> freq = new java.util.LinkedHashMap<>();
+        for (String raw : postDao.listAllTagStrings()) {
+            if (raw == null) { continue; }
+            for (String part : raw.split("[,，、;；]")) {
+                String tag = part.trim();
+                if (tag.isEmpty()) { continue; }
+                freq.put(tag, freq.getOrDefault(tag, 0) + 1);
+            }
+        }
+        List<Map.Entry<String, Integer>> entries = new ArrayList<>(freq.entrySet());
+        entries.sort((a, b) -> {
+            int c = Integer.compare(b.getValue(), a.getValue());
+            return c != 0 ? c : a.getKey().compareTo(b.getKey());
+        });
+        if (entries.size() > limit) { entries = entries.subList(0, limit); }
+        List<Map<String, Object>> cloud = new ArrayList<>();
+        int max = entries.isEmpty() ? 1 : entries.get(0).getValue();
+        int min = entries.isEmpty() ? 1 : entries.get(entries.size() - 1).getValue();
+        int span = Math.max(1, max - min);
+        for (Map.Entry<String, Integer> e : entries) {
+            Map<String, Object> item = new java.util.LinkedHashMap<>();
+            item.put("name", e.getKey());
+            item.put("count", e.getValue());
+            int weight = 1 + (int) Math.round(4.0 * (e.getValue() - min) / span);
+            item.put("weight", Math.max(1, Math.min(5, weight)));
+            cloud.add(item);
+        }
+        return cloud;
+    }
+
     /** 某用户发布的动态（我的发布）。 */
     public List<Map<String, Object>> listByUser(long userId) {
         return postDao.listByUser(userId);
+    }
+
+    // ---- 发现页分页 / 搜索 ----
+    public int countApproved() { return postDao.countApproved(); }
+
+    public List<Map<String, Object>> feedPaged(User viewer, int offset, int limit) {
+        return buildFeed(viewer, postDao.listApprovedPaged(offset, limit));
+    }
+
+    public int countSearch(String keyword) { return postDao.countSearch(keyword); }
+
+    public List<Map<String, Object>> searchFeed(User viewer, String keyword, int offset, int limit) {
+        return buildFeed(viewer, postDao.search(keyword, offset, limit));
+    }
+
+    public int countByTag(String tag) { return postDao.countByTag(tag); }
+
+    public List<Map<String, Object>> feedByTag(User viewer, String tag, int offset, int limit) {
+        return buildFeed(viewer, postDao.listByTagPaged(tag, offset, limit));
+    }
+
+    public int countFavorites(long userId) { return postDao.countFavorites(userId); }
+
+    public List<Map<String, Object>> myFavoritesPaged(User viewer, long userId, int offset, int limit) {
+        return buildFeed(viewer, postDao.listFavoritesPaged(userId, offset, limit));
+    }
+
+    /**
+     * 把动态原始 Map 加工成展示用 feed（驼峰字段 + 正文摘要 + 标签拆分 + 点赞/收藏状态）。
+     * 发现页与"我的发布"共用，保证卡片结构一致。
+     */
+    public List<Map<String, Object>> buildFeed(User viewer, List<Map<String, Object>> posts) {
+        long viewerId = viewer == null ? 0L : viewer.getUserId();
+        java.util.Set<Long> likedIds = viewerId > 0 ? likedPostIds(viewerId) : java.util.Collections.emptySet();
+        java.util.Set<Long> favoriteIds = viewerId > 0 ? favoritedPostIds(viewerId) : java.util.Collections.emptySet();
+        List<Map<String, Object>> feed = new ArrayList<>();
+        if (posts == null) {
+            return feed;
+        }
+        for (Map<String, Object> post : posts) {
+            Map<String, Object> item = new java.util.LinkedHashMap<>();
+            long postId = ((Number) post.get("post_id")).longValue();
+            String rawContent = post.get("content") == null ? "" : String.valueOf(post.get("content"));
+            boolean richText = HtmlSanitizer.isHtml(rawContent);
+            String plain = HtmlSanitizer.toPlainText(rawContent);
+            item.put("kind", "POST");
+            item.put("id", postId);
+            item.put("title", post.get("title"));
+            item.put("excerpt", truncateText(plain, 140));
+            item.put("contentHtml", richText ? HtmlSanitizer.clean(rawContent)
+                    : HtmlSanitizer.escape(rawContent).replace("\r\n", "<br>").replace("\n", "<br>"));
+            item.put("contentIsHtml", richText);
+            item.put("category", post.get("category"));
+            item.put("tags", splitTags(post.get("tags")));
+            item.put("roomId", post.get("room_id"));
+            item.put("roomTitle", post.get("room_title"));
+            item.put("mediaUrl", post.get("media_url"));
+            item.put("mediaType", post.get("media_type"));
+            item.put("attachmentUrl", post.get("attachment_url"));
+            item.put("attachmentName", post.get("attachment_name"));
+            item.put("authorName", post.get("author_name"));
+            item.put("authorAvatar", post.get("author_avatar"));
+            item.put("authorId", post.get("user_id"));
+            item.put("createTime", post.get("create_time"));
+            item.put("commentCount", post.get("comment_count"));
+            item.put("likeCount", post.get("like_count"));
+            item.put("favoriteCount", post.get("favorite_count"));
+            item.put("liked", likedIds.contains(postId));
+            item.put("favorited", favoriteIds.contains(postId));
+            item.put("status", post.get("status"));
+            item.put("link", "/discover?action=detail&id=" + postId);
+            feed.add(item);
+        }
+        return feed;
+    }
+
+    private String truncateText(String text, int limit) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim();
+        return trimmed.length() > limit ? trimmed.substring(0, limit) + "…" : trimmed;
+    }
+
+    /** 逗号分隔的标签转列表。 */
+    private List<String> splitTags(Object value) {
+        List<String> list = new ArrayList<>();
+        if (value == null) {
+            return list;
+        }
+        for (String part : String.valueOf(value).split(",")) {
+            String tag = part.trim();
+            if (!tag.isEmpty()) {
+                list.add(tag);
+            }
+        }
+        return list;
     }
 
     /** 首页/侧栏预览：附带纯文本摘要。 */

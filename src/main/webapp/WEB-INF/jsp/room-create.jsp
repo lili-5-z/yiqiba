@@ -3,6 +3,8 @@
 <%@ taglib prefix="fmt" uri="http://java.sun.com/jsp/jstl/fmt" %>
 <%@ taglib prefix="fn" uri="http://java.sun.com/jsp/jstl/functions" %>
 <c:set var="pageTitle" value="${empty editRoom ? '创建房间' : '编辑房间'} · 一起吧"/>
+<c:set var="pageTheme" value="tableware"/>
+<c:set var="pageBg" value="rooms"/>
 <c:set var="activeNav" value="rooms"/>
 <c:set var="initType" value="${not empty editRoom ? editRoom.room_type : (not empty param.roomType ? param.roomType : (not empty param.type ? param.type : 'FOCUS'))}"/>
 <%@ include file="common/header.jspf" %>

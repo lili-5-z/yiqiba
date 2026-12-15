@@ -65,26 +65,95 @@ public class RoomDaoImpl extends BaseDao implements RoomDao {
         }
     }
 
-    @Override
-    public List<Map<String, Object>> listPublic(String roomType, String keyword, long viewerId) {
-        StringBuilder sql = new StringBuilder(SELECT)
-                .append("WHERE r.status IN ('APPROVED','IN_PROGRESS') ");
-        java.util.List<Object> params = new java.util.ArrayList<>();
-        params.add(viewerId);
+    /** 追加房间列表筛选条件（不含 status 基础条件）。viewerId 仅在 mine 筛选时使用。 */
+    private void appendFilters(StringBuilder where, java.util.List<Object> params,
+                               String roomType, String keyword, String filter, long viewerId) {
         if (roomType != null && !roomType.isEmpty()) {
-            sql.append("AND r.room_type=? ");
+            where.append("AND r.room_type=? ");
             params.add(roomType);
         }
         if (keyword != null && !keyword.isEmpty()) {
-            sql.append("AND (r.title LIKE ? OR r.description LIKE ?) ");
+            where.append("AND (r.title LIKE ? OR r.description LIKE ?) ");
             params.add("%" + keyword + "%");
             params.add("%" + keyword + "%");
         }
-        sql.append("ORDER BY (SELECT COUNT(*) FROM room_member m WHERE m.room_id=r.room_id) DESC, r.room_id DESC LIMIT 60");
+        if ("active".equals(filter)) {
+            where.append("AND r.status='IN_PROGRESS' ");
+        } else if ("available".equals(filter)) {
+            where.append("AND (SELECT COUNT(*) FROM room_member m2 WHERE m2.room_id=r.room_id) < r.max_members ");
+        } else if ("mine".equals(filter) && viewerId > 0) {
+            where.append("AND (r.owner_id=? OR EXISTS(SELECT 1 FROM room_member mm "
+                    + "WHERE mm.room_id=r.room_id AND mm.user_id=?)) ");
+            params.add(viewerId);
+            params.add(viewerId);
+        }
+    }
+
+    /** 排序片段：hot=成员数降序，newest=最新创建。 */
+    private String roomOrderBy(String sort) {
+        if ("newest".equals(sort)) {
+            return "ORDER BY r.create_time DESC, r.room_id DESC ";
+        }
+        return "ORDER BY (SELECT COUNT(*) FROM room_member m WHERE m.room_id=r.room_id) DESC, r.room_id DESC ";
+    }
+
+    @Override
+    public List<Map<String, Object>> listPublic(String roomType, String keyword, long viewerId) {
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(viewerId);
+        StringBuilder where = new StringBuilder("WHERE r.status IN ('APPROVED','IN_PROGRESS') ");
+        appendFilters(where, params, roomType, keyword, "all", viewerId);
+        String sql = SELECT + where + roomOrderBy("hot") + "LIMIT 60";
         try {
-            return qr.query(sql.toString(), mapList(), params.toArray());
+            return qr.query(sql, mapList(), params.toArray());
         } catch (Exception e) {
             throw new RuntimeException("查询房间列表失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listPublicPaged(String roomType, String keyword, String filter, String sort,
+                                                     long viewerId, int offset, int limit) {
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(viewerId); // SELECT 中 joined 子查询占位
+        StringBuilder where = new StringBuilder("WHERE r.status IN ('APPROVED','IN_PROGRESS') ");
+        appendFilters(where, params, roomType, keyword, filter, viewerId);
+        String sql = SELECT + where + roomOrderBy(sort) + "LIMIT ?,?";
+        params.add(offset);
+        params.add(limit);
+        try {
+            return qr.query(sql, mapList(), params.toArray());
+        } catch (Exception e) {
+            throw new RuntimeException("查询房间列表失败", e);
+        }
+    }
+
+    @Override
+    public long countPublic(String roomType, String keyword, String filter, String sort, long viewerId) {
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        StringBuilder where = new StringBuilder("WHERE r.status IN ('APPROVED','IN_PROGRESS') ");
+        appendFilters(where, params, roomType, keyword, filter, viewerId);
+        String sql = "SELECT COUNT(*) FROM room r " + where;
+        try {
+            Number n = qr.query(sql, new ScalarHandler<Number>(), params.toArray());
+            return n == null ? 0 : n.longValue();
+        } catch (Exception e) {
+            throw new RuntimeException("统计房间数失败", e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> listFeatured(int limit, long viewerId) {
+        java.util.List<Object> params = new java.util.ArrayList<>();
+        params.add(viewerId);
+        String sql = SELECT + "WHERE r.status IN ('APPROVED','IN_PROGRESS') "
+                + "ORDER BY (r.status='IN_PROGRESS') DESC, "
+                + "(SELECT COUNT(*) FROM room_member m WHERE m.room_id=r.room_id) DESC, r.room_id DESC LIMIT ?";
+        params.add(limit);
+        try {
+            return qr.query(sql, mapList(), params.toArray());
+        } catch (Exception e) {
+            throw new RuntimeException("查询热门房间失败", e);
         }
     }
 
