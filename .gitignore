@@ -30,3 +30,7 @@ Thumbs.db
 测试/_scratch*.docx
 测试/perf_dashboard_*/
 测试/perf_non_gui_*/
+
+# Python 测试脚本缓存
+__pycache__/
+*.pyc
