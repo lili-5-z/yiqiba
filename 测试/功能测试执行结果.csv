@@ -1,0 +1,20 @@
+﻿用例编号,测试模块,用例标题,前置条件,测试步骤,预期结果,实际结果,结论
+FT-001,首页,游客浏览首页与自习室,应用已启动，数据库已有演示数据,不登录，GET /home,返回200，展示平台名称、自习室及目标内容,HTTP 200，平台/自习室内容齐全,通过
+FT-002,权限控制,未登录访问消息中心,浏览器会话未登录,GET /message，不跟随重定向,拦截并302跳转登录页，携带redirect回跳参数,HTTP 302，Location=/yiqiba/login?redirect=%2Fmessage,通过
+FT-003,权限控制,未登录Ajax请求返回401,未登录；请求头X-Requested-With=XMLHttpRequest,GET /message（AuthFilter保护路径）,不跳登录页，返回401及JSON提示,"HTTP 401，响应={""code"":401,""msg"":""请先登录""}",通过
+FT-004,用户认证,错误账号密码登录,使用不存在的测试账号，避免锁定真实账号,POST /login，提交错误账号密码,停留登录页并提示账号或密码错误，不建立登录态,HTTP 200，错误提示正确,通过
+FT-005,用户认证,普通用户正确登录,演示账号xiaoyu/123456可用,POST /login；再GET /profile,登录302跳转；会话有效；个人空间显示当前用户,登录HTTP 302，空间HTTP 200，用户标识正确,通过
+FT-006,权限控制,普通用户越权访问用户管理,已登录普通用户xiaoyu,GET /admin/users,AuthFilter拒绝，返回403，不展示后台数据,HTTP 403,通过
+FT-007,角色权限,审核员访问内容审核,演示审核员auditor/123456,审核员登录；GET /admin/content,允许访问内容审核页面,登录HTTP 302，审核页HTTP 200,通过
+FT-008,角色权限,审核员访问用户管理被拒,已登录审核员auditor,GET /admin/users,管理员专属路径返回403,HTTP 403,通过
+FT-009,角色权限,管理员访问运营概览,演示管理员admin/123456,管理员登录；GET /admin/dashboard,允许访问并显示运营概览,登录HTTP 302，概览HTTP 200,通过
+FT-010,用户注册,账号实时查重,admin已存在；随机账号未注册,分别GET /check-username?username=admin/随机账号,已存在返回available=false；新账号返回true,admin=False；新账号=True,通过
+FT-011,用户注册,两次密码不一致拦截,使用全新随机账号,POST /register，两次密码不同；查询user表,页面提示不一致，数据库不新增账号,HTTP 200，提示正确，数据库账号数=0,通过
+FT-012,动态发布,标题过短边界校验,已登录普通用户；准备1字标题和合法正文,POST /discover(action=publish)；查询post表,返回发布页并提示标题需2-100字；不生成数据,HTTP 302，Location=/yiqiba/discover?action=create，数据=未生成,通过
+FT-013,内容风控,高危敏感词禁止发布,敏感词库中“赌博”为HIGH,发布含高危词动态；查询post表,返回发布页提示无法发布；数据库无记录,HTTP 302，Location=/yiqiba/discover?action=create，数据=未生成,通过
+FT-014,动态发布,正常内容发布后直接上架,已登录；标题正文合法且不命中敏感词,发布正常动态；查询post.status,发布成功，状态直接为APPROVED,"HTTP 302，数据库={'id': 41, 'status': 'APPROVED', 'reason': '', 'content': '今天完成了功能测试用例设计，也复查了数据库约束，这是一段正常的测试正文。'}",通过
+FT-015,内容风控,低危敏感词进入待审核,敏感词库中“代购”为LOW,发布含低危词动态；查询post.status,记录保存但状态为PENDING，不直接上架,"HTTP 302，数据库={'id': 42, 'status': 'PENDING', 'reason': '', 'content': '这是一段用于验证低危词流程的测试正文，其中出现代购一词，应该进入人工审核。'}",通过
+FT-016,内容审核,管理员驳回动态并留痕理由,FT-015已产生PENDING动态；管理员已登录,"POST /admin/content/reject(id,reason)；查询post",状态变REJECTED，reject_reason保存驳回理由,"HTTP 302，数据库={'id': 42, 'status': 'REJECTED', 'reason': '功能测试驳回：含广告营销信息', 'content': '这是一段用于验证低危词流程的测试正文，其中出现代购一词，应该进入人工审核。'}",通过
+FT-017,内容风控,中危敏感词自动打码并送审,敏感词库中“废物”为MEDIUM,发布含中危词动态；查询status和content,敏感词按原词长度替换为星号，状态PENDING,"数据库={'id': 43, 'status': 'PENDING', 'reason': '', 'content': '这是一段用于验证中危词处理的功能测试正文，其中出现**一词，系统应该自动打码。'}",通过
+FT-018,安全校验,富文本XSS白名单净化,已登录；正文包含合法p标签和script攻击片段,发布动态；查询数据库存储内容,script及事件代码被移除，合法正文保留,"数据库={'id': 44, 'status': 'APPROVED', 'reason': '', 'content': '<p>这是用于验证富文本安全的测试正文，内容长度超过十个字。</p>'}",通过
+FT-019,内容审核,管理员审核通过并记录审核时间,新发布含低危词动态已进入PENDING；管理员已登录,POST /admin/content/pass(id)；查询status与audit_time,状态由PENDING变APPROVED，并写入审核时间,"审核前=PENDING，审核后={'id': 45, 'status': 'APPROVED', 'reason': '', 'content': '这是一段用于验证审核通过流程的测试正文，其中出现兼职一词，应先等待人工审核。'}，audit_time=2026-12-16 07:56:19",通过

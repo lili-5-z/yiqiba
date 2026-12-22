@@ -26,19 +26,22 @@
         <c:choose>
             <c:when test="${empty notices}"><div class="admin-empty">暂无公告</div></c:when>
             <c:otherwise>
-                <div class="table-wrap"><table class="data">
-                    <thead><tr><th>ID</th><th>标题</th><th>级别</th><th>内容</th><th>发布时间</th><th>操作</th></tr></thead>
-                    <tbody><c:forEach var="n" items="${notices}">
-                        <tr>
-                            <td class="num">${n.notice_id}</td>
-                            <td><c:out value="${empty n.title ? '平台公告' : n.title}"/></td>
-                            <td><span class="badge ${n.level == 'URGENT' ? 'badge-danger' : (n.level == 'WARNING' ? 'badge-warning' : 'badge-muted')}">${n.level == 'URGENT' ? '紧急' : (n.level == 'WARNING' ? '重要' : '通知')}</span></td>
-                            <td style="max-width:300px;white-space:normal;"><c:out value="${n.content}"/></td>
-                            <td><fmt:formatDate value="${n.create_time}" pattern="yyyy-MM-dd HH:mm"/></td>
-                            <td><form method="post" action="${ctx}/admin/notices/delete" data-confirm="确定删除这条公告吗？"><input type="hidden" name="id" value="${n.notice_id}"><button class="btn btn-danger btn-sm">删除</button></form></td>
-                        </tr>
-                    </c:forEach></tbody>
-                </table></div>
+                <div class="notice-card-list"><c:forEach var="n" items="${notices}">
+                    <article class="notice-card">
+                        <div class="notice-card-head">
+                            <h3><span class="notice-k">标题：</span><c:out value="${empty n.title ? '平台公告' : n.title}"/></h3>
+                            <form method="post" action="${ctx}/admin/notices/delete" data-confirm="确定删除这条公告吗？">
+                                <input type="hidden" name="id" value="${n.notice_id}">
+                                <span class="notice-k">操作：</span><button class="btn btn-danger btn-sm">删除</button>
+                            </form>
+                        </div>
+                        <div class="notice-card-meta">
+                            <span><span class="notice-k">级别：</span><span class="badge ${n.level == 'URGENT' ? 'badge-danger' : (n.level == 'WARNING' ? 'badge-warning' : 'badge-muted')}">${n.level == 'URGENT' ? '紧急' : (n.level == 'WARNING' ? '重要' : '通知')}</span></span>
+                            <span><span class="notice-k">发布时间：</span><fmt:formatDate value="${n.create_time}" pattern="yyyy-MM-dd HH:mm"/></span>
+                        </div>
+                        <p class="notice-card-body"><span class="notice-k">内容：</span><c:out value="${n.content}"/></p>
+                    </article>
+                </c:forEach></div>
             </c:otherwise>
         </c:choose>
     </div>

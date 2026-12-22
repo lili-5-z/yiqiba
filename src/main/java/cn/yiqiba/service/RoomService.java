@@ -8,6 +8,7 @@ import cn.yiqiba.util.BeanValidator;
 import cn.yiqiba.util.BusinessException;
 import cn.yiqiba.util.Dfa;
 import cn.yiqiba.util.NetEaseOpenApi;
+import cn.yiqiba.util.RoomPresence;
 
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
@@ -38,6 +39,10 @@ public class RoomService {
     private static final Pattern SITE_AUDIO = Pattern.compile(
             "(?i)^(/[A-Za-z0-9_-]+)?/static/uploads/[^\\s]+\\.(ogg|mp3|m4a|wav|aac|flac)([?#][^\\s]*)?$");
 
+    /** 站内上传的视频路径（观影房本地上传换片），同样走站内直链同步。 */
+    private static final Pattern SITE_VIDEO = Pattern.compile(
+            "(?i)^(/[A-Za-z0-9_-]+)?/static/uploads/[^\\s]+\\.(mp4|m4v|webm|ogv)([?#][^\\s]*)?$");
+
     /**
      * B 站视频：完整链接、裸 BV 号、分享嵌入代码里的 bvid= 参数或已规范化的 bilibili:BV 前缀，
      * 统一收成 bilibili:BVxxx。
@@ -62,7 +67,9 @@ public class RoomService {
             return false;
         }
         String text = ref.trim();
-        return DIRECT_MEDIA.matcher(text).matches() || SITE_AUDIO.matcher(text).matches();
+        return DIRECT_MEDIA.matcher(text).matches()
+                || SITE_AUDIO.matcher(text).matches()
+                || SITE_VIDEO.matcher(text).matches();
     }
 
     /** 是否为可同步音频（外链音频直链或站内上传音频）。 */
@@ -183,7 +190,12 @@ public class RoomService {
         return roomId;
     }
 
-    /** 房主修改待审核或已驳回的房间：重新过风控后再次进入审核队列。 */
+    /** 读取房间实体（供编辑后判断最新状态等内部场景使用）。 */
+    public Room findById(long roomId) {
+        return roomDao.findById(roomId);
+    }
+
+    /** 房主修改自己的房间（任何状态均可）：重新过风控，已上架房间保持原状态。 */
     public void update(long roomId, long ownerId, String roomType, String title, String description,
                        String contentRef, String contentTitle, int maxMembers,
                        String startTime, String endTime) throws BusinessException {
@@ -191,15 +203,42 @@ public class RoomService {
         if (existing.getOwnerId() == null || existing.getOwnerId().longValue() != ownerId) {
             throw new BusinessException("只有房主可以修改自己的房间");
         }
-        if (!"REJECTED".equals(existing.getStatus()) && !"PENDING".equals(existing.getStatus())) {
-            throw new BusinessException("只有待审核或已驳回的房间可以修改");
+        if (maxMembers < roomDao.memberCount(roomId)) {
+            throw new BusinessException("人数上限不能小于当前房间成员数");
         }
+        String oldStatus = existing.getStatus();
         Room room = buildRoom(existing, ownerId, roomType, title, description, contentRef, contentTitle,
                 maxMembers, startTime, endTime);
-        // 驳回后修改的内容必须重新人工复核
-        room.setStatus("PENDING");
-        room.setRejectReason(null);
+        boolean needReview = "PENDING".equals(room.getStatus());
+        if ("REJECTED".equals(oldStatus) || needReview) {
+            // 驳回后修改、或新内容命中敏感词，都要重新人工复核
+            room.setStatus("PENDING");
+            room.setRejectReason(null);
+        } else {
+            // 已通过/进行中/封禁/归档的房间，正常修改不中断当前状态，也不能借编辑绕过封禁
+            room.setStatus(oldStatus);
+        }
         roomDao.update(room);
+    }
+
+    /** 房主删除自己的房间。 */
+    public void deleteOwnRoom(long roomId, long ownerId) throws BusinessException {
+        Room room = requireRoom(roomId);
+        if (room.getOwnerId() == null || room.getOwnerId().longValue() != ownerId) {
+            throw new BusinessException("只有房主可以删除自己的房间");
+        }
+        deleteRoom(roomId);
+    }
+
+    /** 管理员删除任意房间；调用方负责写操作日志。 */
+    public void deleteRoom(long roomId) throws BusinessException {
+        requireRoom(roomId);
+        try {
+            roomDao.deleteRoomCascade(roomId);
+        } catch (RuntimeException e) {
+            throw new BusinessException("删除房间失败，请稍后再试");
+        }
+        RoomPresence.removeRoom(roomId);
     }
 
     /** 校验房间字段并做风控：高危拦截，命中低/中危进入待审核，未命中直接上架。 */
@@ -635,6 +674,19 @@ public class RoomService {
         }
     }
 
+    /** 观影房上传本地视频前先校验房间类型与控场权限，避免先落盘再被拒产生孤儿文件。 */
+    public void checkVideoUpload(long roomId, long userId) throws BusinessException {
+        Room room = requireRoom(roomId);
+        if (!"VIDEO".equals(room.getRoomType())) {
+            throw new BusinessException("只有观影房支持上传本地视频");
+        }
+        long controller = controllerOf(room);
+        boolean owner = room.getOwnerId() != null && room.getOwnerId().longValue() == userId;
+        if (userId != controller && !owner) {
+            throw new BusinessException("只有控场者可以换片");
+        }
+    }
+
     /** 控场者换片/换歌：同步内容变了就重置到 0 秒并暂停，避免观众对着旧时间轴空跑。 */
     public void changeContent(long roomId, long userId, String contentRef, String contentTitle)
             throws BusinessException {
@@ -655,7 +707,7 @@ public class RoomService {
                 throw new BusinessException("听歌房只支持：音频直链（.mp3 / .m4a / .wav / .aac / .flac / .ogg）、站内上传音频或网易云歌曲链接");
             }
         } else if (!"DIRECT".equals(contentKind(ref)) && !"BILIBILI".equals(contentKind(ref))) {
-            throw new BusinessException("观影房支持：视频直链或 B 站视频链接 / BV 号");
+            throw new BusinessException("观影房支持：视频直链、B 站视频链接 / BV 号或上传本地视频");
         }
         if (ref.length() > 300) {
             throw new BusinessException("内容链接不能超过 300 个字符");

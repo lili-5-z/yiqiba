@@ -3,10 +3,14 @@ package cn.yiqiba.dao.impl;
 import cn.yiqiba.dao.BaseDao;
 import cn.yiqiba.dao.RoomDao;
 import cn.yiqiba.entity.Room;
+import cn.yiqiba.util.JdbcUtils;
+import org.apache.commons.dbutils.QueryRunner;
 import org.apache.commons.dbutils.handlers.MapHandler;
 import org.apache.commons.dbutils.handlers.MapListHandler;
 import org.apache.commons.dbutils.handlers.ScalarHandler;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -44,6 +48,44 @@ public class RoomDaoImpl extends BaseDao implements RoomDao {
                     room.getRejectReason(), room.getStartTime(), room.getEndTime(), room.getRoomId());
         } catch (Exception e) {
             throw new RuntimeException("更新房间失败", e);
+        }
+    }
+
+    @Override
+    public int deleteRoomCascade(long roomId) {
+        Connection conn = null;
+        boolean oldAutoCommit = false;
+        try {
+            conn = JdbcUtils.getConnection();
+            oldAutoCommit = conn.getAutoCommit();
+            conn.setAutoCommit(false);
+            QueryRunner runner = new QueryRunner();
+            // 顺序遵循外键依赖：先删投票/阅读进度，再删队列/书籍，最后删房间本体。
+            runner.update(conn, "DELETE FROM room_queue_vote WHERE queue_id IN (SELECT id FROM room_queue WHERE room_id=?)", roomId);
+            runner.update(conn, "DELETE FROM room_read_progress WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM room_queue WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM room_book WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM room_member WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM focus_record WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM room_chat WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM room_stroke WHERE room_id=?", roomId);
+            runner.update(conn, "DELETE FROM room_locker WHERE room_id=?", roomId);
+            // 目标与动态只是引用房间，删房后保留内容本身。
+            runner.update(conn, "UPDATE goal SET room_id=NULL WHERE room_id=?", roomId);
+            runner.update(conn, "UPDATE post SET room_id=NULL WHERE room_id=?", roomId);
+            int rows = runner.update(conn, "DELETE FROM room WHERE room_id=?", roomId);
+            conn.commit();
+            return rows;
+        } catch (SQLException e) {
+            if (conn != null) {
+                try { conn.rollback(); } catch (SQLException ignored) { }
+            }
+            throw new RuntimeException("删除房间失败", e);
+        } finally {
+            if (conn != null) {
+                try { conn.setAutoCommit(oldAutoCommit); } catch (SQLException ignored) { }
+            }
+            JdbcUtils.close(conn);
         }
     }
 

@@ -44,16 +44,19 @@
                         </td>
                         <td><fmt:formatDate value="${r.create_time}" pattern="yyyy-MM-dd HH:mm"/></td>
                         <td>
-                            <div class="admin-actions">
+                            <div class="admin-actions admin-room-actions">
                                 <c:if test="${r.status == 'PENDING'}">
                                     <form method="post" action="${ctx}/admin/room/audit"><input type="hidden" name="id" value="${r.room_id}"><input type="hidden" name="pass" value="1"><button class="btn btn-secondary btn-sm">通过</button></form>
                                     <form method="post" action="${ctx}/admin/room/audit" class="flex gap-6" data-confirm="确定驳回该房间吗？"><input type="hidden" name="id" value="${r.room_id}"><input type="hidden" name="pass" value="0"><input class="input btn-sm" name="reason" placeholder="驳回理由" required style="width:120px;padding:5px 8px;"><button class="btn btn-danger btn-sm">驳回</button></form>
                                 </c:if>
-                                <c:if test="${r.status != 'BANNED'}">
-                                    <form method="post" action="${ctx}/admin/room/status" class="room-ban-form" data-confirm="确定封禁该房间吗？"><input type="hidden" name="id" value="${r.room_id}"><input type="hidden" name="status" value="BANNED"><input class="input btn-sm" name="reason" placeholder="封禁原因（可选）" style="padding:5px 8px;"><input class="input btn-sm room-ban-time" type="datetime-local" name="banUntil" required aria-label="解封时间"><label class="room-ban-permanent"><input type="checkbox" name="permanent" value="1">永久封禁</label><button class="btn btn-danger btn-sm">封禁</button></form>
-                                </c:if>
                                 <c:if test="${r.status == 'BANNED' || r.status == 'ARCHIVED' || r.status == 'REJECTED'}">
                                     <form method="post" action="${ctx}/admin/room/status"><input type="hidden" name="id" value="${r.room_id}"><input type="hidden" name="status" value="APPROVED"><button class="btn btn-ghost btn-sm">恢复</button></form>
+                                </c:if>
+                                <c:if test="${r.status != 'BANNED'}">
+                                    <button type="button" class="btn btn-danger btn-sm js-ban-open" data-room-id="${r.room_id}" data-room-title="<c:out value='${r.title}'/>">封禁</button>
+                                </c:if>
+                                <c:if test="${sessionScope.loginUser.role == 'ADMIN'}">
+                                    <button type="button" class="btn btn-danger btn-sm js-delete-open" data-room-id="${r.room_id}" data-room-title="<c:out value='${r.title}'/>">删除</button>
                                 </c:if>
                             </div>
                         </td>
@@ -64,14 +67,137 @@
     </c:choose>
 </div>
 
+<!-- 封禁弹窗 -->
+<div class="modal-mask hidden" id="roomBanModal" role="dialog" aria-modal="true" aria-labelledby="roomBanTitle">
+    <div class="modal-box room-action-modal">
+        <div class="room-action-head">
+            <h3 id="roomBanTitle">封禁房间</h3>
+            <button type="button" class="room-action-close" data-close-modal aria-label="关闭">×</button>
+        </div>
+        <p class="room-action-target" id="roomBanTarget"></p>
+        <form method="post" action="${ctx}/admin/room/status" id="roomBanForm" class="room-action-form">
+            <input type="hidden" name="id" id="roomBanId" value="">
+            <input type="hidden" name="status" value="BANNED">
+            <div class="field">
+                <label for="roomBanReason">封禁原因</label>
+                <input class="input" id="roomBanReason" name="reason" maxlength="200" placeholder="封禁原因（可选）">
+            </div>
+            <div class="field">
+                <label for="roomBanUntil">解封日期</label>
+                <input class="input" type="datetime-local" id="roomBanUntil" name="banUntil" required>
+            </div>
+            <label class="room-action-check"><input type="checkbox" name="permanent" value="1" id="roomBanPermanent"> 永久封禁</label>
+            <div class="room-action-buttons">
+                <button type="button" class="btn btn-ghost" data-close-modal>取消</button>
+                <button type="submit" class="btn btn-primary">确认封禁</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 删除弹窗 -->
+<div class="modal-mask hidden" id="roomDeleteModal" role="dialog" aria-modal="true" aria-labelledby="roomDeleteTitle">
+    <div class="modal-box room-action-modal">
+        <div class="room-action-head">
+            <h3 id="roomDeleteTitle">删除房间</h3>
+            <button type="button" class="room-action-close" data-close-modal aria-label="关闭">×</button>
+        </div>
+        <p class="room-action-target" id="roomDeleteTarget"></p>
+        <form method="post" action="${ctx}/admin/room/delete" id="roomDeleteForm" class="room-action-form">
+            <input type="hidden" name="id" id="roomDeleteId" value="">
+            <div class="field">
+                <label for="roomDeleteReason">删除原因</label>
+                <input class="input" id="roomDeleteReason" name="reason" maxlength="200" placeholder="删除原因（可选）">
+            </div>
+            <p class="room-action-warn">删除后成员、聊天、书架等关联数据会一并清除，且不可恢复。</p>
+            <div class="room-action-buttons">
+                <button type="button" class="btn btn-ghost" data-close-modal>取消</button>
+                <button type="submit" class="btn btn-danger">确认删除</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
-document.querySelectorAll('.room-ban-permanent input').forEach(function (box) {
-    box.addEventListener('change', function () {
-        var time = box.form.querySelector('.room-ban-time');
-        time.disabled = box.checked;
-        time.required = !box.checked;
+(function () {
+    var banModal = document.getElementById('roomBanModal');
+    var deleteModal = document.getElementById('roomDeleteModal');
+    var banForm = document.getElementById('roomBanForm');
+    var banId = document.getElementById('roomBanId');
+    var banTarget = document.getElementById('roomBanTarget');
+    var banReason = document.getElementById('roomBanReason');
+    var banUntil = document.getElementById('roomBanUntil');
+    var banPermanent = document.getElementById('roomBanPermanent');
+    var deleteForm = document.getElementById('roomDeleteForm');
+    var deleteId = document.getElementById('roomDeleteId');
+    var deleteTarget = document.getElementById('roomDeleteTarget');
+    var deleteReason = document.getElementById('roomDeleteReason');
+
+    function openModal(modal) {
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeModal(modal) {
+        if (!modal || modal.classList.contains('hidden')) { return; }
+        modal.classList.add('hidden');
+        if (banModal.classList.contains('hidden') && deleteModal.classList.contains('hidden')) {
+            document.body.style.overflow = '';
+        }
+    }
+
+    function syncPermanent() {
+        var permanent = banPermanent.checked;
+        banUntil.disabled = permanent;
+        banUntil.required = !permanent;
+    }
+
+    banPermanent.addEventListener('change', syncPermanent);
+
+    document.querySelectorAll('.js-ban-open').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            banForm.reset();
+            banId.value = btn.getAttribute('data-room-id') || '';
+            banTarget.textContent = '房间：' + (btn.getAttribute('data-room-title') || '');
+            banReason.value = '';
+            banUntil.value = '';
+            banPermanent.checked = false;
+            syncPermanent();
+            openModal(banModal);
+            banReason.focus();
+        });
     });
-});
+
+    document.querySelectorAll('.js-delete-open').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            deleteForm.reset();
+            deleteId.value = btn.getAttribute('data-room-id') || '';
+            deleteTarget.textContent = '房间：' + (btn.getAttribute('data-room-title') || '');
+            deleteReason.value = '';
+            openModal(deleteModal);
+            deleteReason.focus();
+        });
+    });
+
+    document.querySelectorAll('[data-close-modal]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            closeModal(btn.closest('.modal-mask'));
+        });
+    });
+
+    [banModal, deleteModal].forEach(function (modal) {
+        modal.addEventListener('mousedown', function (e) {
+            if (e.target === modal) { closeModal(modal); }
+        });
+    });
+
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeModal(banModal);
+            closeModal(deleteModal);
+        }
+    });
+})();
 </script>
 
 <%@ include file="common/admin-foot.jspf" %>

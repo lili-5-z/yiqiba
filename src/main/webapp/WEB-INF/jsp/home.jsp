@@ -38,7 +38,7 @@
                                     </span>
                                 </div>
                                 <div class="hero-actions">
-                                    <a class="btn btn-primary" href="${ctx}/goal/detail?id=${g.goal_id}">进入目标</a>
+                                    <a class="btn btn-primary" data-magnetic href="${ctx}/goal/detail?id=${g.goal_id}">进入目标</a>
                                     <c:if test="${not empty g.room_id}">
                                         <a class="btn btn-ghost" href="${ctx}/room/detail?id=${g.room_id}">进入专注房间</a>
                                     </c:if>
@@ -53,7 +53,7 @@
                         <h1 class="mt-10">先定一个<br>能每天打卡的小目标。</h1>
                         <p>和同伴一起坚持：同步专注、共享目标、互相打气。</p>
                         <div class="hero-actions">
-                            <a class="btn btn-primary" href="${ctx}/goal/create">发起一个目标</a>
+                            <a class="btn btn-primary" data-magnetic href="${ctx}/goal/create">发起一个目标</a>
                             <a class="btn btn-ghost" href="${ctx}/goal/list">看看别人的目标</a>
                         </div>
                     </section>
@@ -64,12 +64,61 @@
                         <h1 class="mt-10">找一间自习室，<br>把今天想做的事做完。</h1>
                         <p>同步专注 · 共享目标 · 发现动态。安静地陪伴，也可以很热闹。</p>
                         <div class="hero-actions">
-                            <a class="btn btn-primary" href="${ctx}/room/list">进入自习室</a>
+                            <a class="btn btn-primary" data-magnetic href="${ctx}/room/list">进入自习室</a>
                             <a class="btn btn-ghost" href="${ctx}/goal/list">看看别人的目标</a>
                         </div>
                     </section>
                 </c:otherwise>
             </c:choose>
+
+            <section class="yq-features" aria-label="一起吧的三种陪伴方式">
+                <a class="yq-feature" data-reveal style="--i:0" href="${ctx}/goal/list">
+                    <span class="yq-feature-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="9" cy="8" r="3.1"/>
+                            <path d="M3.5 19.2a5.6 5.6 0 0 1 11 0"/>
+                            <path d="M16.2 6.2a3 3 0 0 1 0 5.6"/>
+                            <path d="M17.6 13.6a5.4 5.4 0 0 1 3.4 5"/>
+                        </svg>
+                    </span>
+                    <b>学习小队</b>
+                    <span class="yq-feature-desc">同一个目标的人自动成队，每天打卡，连续天数一起涨。</span>
+                    <span class="yq-feature-link">找一支小队 →</span>
+                </a>
+                <a class="yq-feature" data-reveal style="--i:1" href="${ctx}/room/list">
+                    <span class="yq-feature-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 20V6.4a1.4 1.4 0 0 1 1.1-1.37l6.6-1.4A1 1 0 0 1 13 4.6V20"/>
+                            <path d="M13 20h7"/>
+                            <path d="M4 20h4"/>
+                            <path d="M9.6 12.2v1.2"/>
+                        </svg>
+                    </span>
+                    <b>同步房间</b>
+                    <span class="yq-feature-desc">一起学、一起听、一起看、一起读、一起说、一起坚持，六种房间随时进。</span>
+                    <span class="yq-feature-link">挑一间房间 →</span>
+                </a>
+                <a class="yq-feature" data-reveal style="--i:2" href="${ctx}/space">
+                    <span class="yq-feature-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="4"/>
+                            <circle cx="12" cy="10" r="2.6"/>
+                            <path d="M7.8 17.4a4.6 4.6 0 0 1 8.4 0"/>
+                        </svg>
+                    </span>
+                    <b>个人空间</b>
+                    <span class="yq-feature-desc">专注统计、每日闭环、留言与相册，都收在你自己的那一页。</span>
+                    <span class="yq-feature-link">打开我的空间 →</span>
+                </a>
+            </section>
+
+            <section class="yq-tagline" data-reveal aria-label="一起吧的一句话">
+                <p class="yq-tagline-text">
+                    <span class="yq-tagline-line"><span class="w">一个人</span><span class="w">走得快，</span></span>
+                    <span class="yq-tagline-line"><span class="w">一群人</span><span class="w">走得远。</span></span>
+                </p>
+                <p class="yq-tagline-sub">把想做的事写进共享目标，和同伴在同一间房间里同步专注，你不需要很厉害才能开始。</p>
+            </section>
 
             <section>
                 <div class="section-head">
@@ -238,11 +287,21 @@
         </aside>
     </div>
 
-    <div class="home-foot-stats">
-        <span>🟢 此刻在线 <b class="num">${applicationScope.onlineCount == null ? 0 : applicationScope.onlineCount}</b></span>
-        <span>🪑 开放自习室 <b class="num">${fn:length(rooms)}</b></span>
-        <span>🎯 进行中目标 <b class="num">${fn:length(goals)}</b></span>
-    </div>
+    <c:set var="onlineNow" value="${empty applicationScope.onlineCount or applicationScope.onlineCount lt 0 ? 0 : applicationScope.onlineCount}"/>
+    <section class="yq-stats" data-reveal aria-label="此刻的一起吧">
+        <div class="yq-stat">
+            <b class="num" data-count="${onlineNow}" data-online-stat>${onlineNow}</b>
+            <span>此刻在线的人</span>
+        </div>
+        <div class="yq-stat">
+            <b class="num" data-count="${fn:length(rooms)}">${fn:length(rooms)}</b>
+            <span>开放中的自习室</span>
+        </div>
+        <div class="yq-stat">
+            <b class="num" data-count="${fn:length(goals)}">${fn:length(goals)}</b>
+            <span>进行中的共享目标</span>
+        </div>
+    </section>
 </div>
 
 <script>

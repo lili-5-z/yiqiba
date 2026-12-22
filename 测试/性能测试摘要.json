@@ -1,0 +1,34 @@
+{
+  "source": "result_20261216_v2.jtl",
+  "threads": 30,
+  "rampUpSeconds": 15,
+  "loops": 4,
+  "mainSampleCount": 600,
+  "dashboardSampleCountIncludingChildren": 840,
+  "mainElapsedMs": {
+    "min": 5,
+    "max": 639
+  },
+  "mainMeanMs": 66.97,
+  "mainThroughputPerSecond": 38.94,
+  "errorRatePct": 0.0,
+  "durationSeconds": 15.41,
+  "startTime": "2026-12-16 07:52:43",
+  "endTime": "2026-12-16 07:52:59",
+  "dashboardTotal": {
+    "transaction": "Total",
+    "sampleCount": 840,
+    "errorCount": 0,
+    "errorPct": 0.0,
+    "meanResTime": 88.04285714285716,
+    "medianResTime": 17.0,
+    "minResTime": 5.0,
+    "maxResTime": 639.0,
+    "pct1ResTime": 316.9,
+    "pct2ResTime": 399.89999999999986,
+    "pct3ResTime": 476.0800000000004,
+    "throughput": 54.510058403634,
+    "receivedKBytesPerSec": 1608.89502048183,
+    "sentKBytesPerSec": 17.12184660934458
+  }
+}

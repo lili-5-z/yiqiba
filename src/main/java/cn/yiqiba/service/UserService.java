@@ -21,7 +21,16 @@ public class UserService {
 
     private static final ConcurrentMap<String, Attempt> ATTEMPTS = new ConcurrentHashMap<>();
 
-    private final UserDao userDao = new UserDaoImpl();
+    private final UserDao userDao;
+
+    public UserService() {
+        this(new UserDaoImpl());
+    }
+
+    /** 供单元测试注入替身 DAO，避免依赖数据库。 */
+    UserService(UserDao userDao) {
+        this.userDao = userDao;
+    }
 
     private static class Attempt {
         private int count;
@@ -35,13 +44,20 @@ public class UserService {
         }
         Attempt attempt = ATTEMPTS.computeIfAbsent(uname, k -> new Attempt());
         synchronized (attempt) {
-            long now = System.currentTimeMillis();
-            if (attempt.lockUntil > now) {
-                long minutes = (attempt.lockUntil - now) / 60000 + 1;
-                throw new BusinessException("登录失败次数过多，请 " + minutes + " 分钟后再试");
+            if (attempt.lockUntil > System.currentTimeMillis()) {
+                throw lockedMessage(attempt);
             }
-            User user = userDao.findByUsername(uname);
-            if (user == null || !PasswordUtil.check(password, user.getPassword())) {
+        }
+        // BCrypt 校验是 CPU 密集操作，放到锁外并行执行，避免同一账号并发登录被串行排队；
+        // 只把失败计数与锁定状态放在 synchronized 中维护。
+        User user = userDao.findByUsername(uname);
+        boolean passwordOk = user != null && PasswordUtil.check(password, user.getPassword());
+        if (!passwordOk) {
+            synchronized (attempt) {
+                long now = System.currentTimeMillis();
+                if (attempt.lockUntil > now) {
+                    throw lockedMessage(attempt);
+                }
                 attempt.count++;
                 if (attempt.count >= MAX_FAIL) {
                     attempt.count = 0;
@@ -50,15 +66,33 @@ public class UserService {
                 }
                 throw new BusinessException("账号或密码错误，还可尝试 " + (MAX_FAIL - attempt.count) + " 次");
             }
-            if (!"ENABLED".equals(user.getStatus())) {
-                throw new BusinessException("账号已被禁用，请联系管理员");
-            }
+        }
+        if (!"ENABLED".equals(user.getStatus())) {
+            throw new BusinessException("账号已被禁用，请联系管理员");
+        }
+        synchronized (attempt) {
             attempt.count = 0;
             attempt.lockUntil = 0;
-            userDao.updateLastLogin(user.getUserId());
-            user.setLastLogin(new java.util.Date());
-            return user;
         }
+        // 旧 hash 的 cost 与当前配置不一致时自动重哈希（如 cost=10 -> cost=8），
+        // 只影响首次登录，后续校验按新 cost 执行；失败不影响本次登录结果。
+        if (user.getUserId() != null && PasswordUtil.needsRehash(user.getPassword())) {
+            try {
+                String upgraded = PasswordUtil.hash(password);
+                userDao.updatePassword(user.getUserId(), upgraded);
+                user.setPassword(upgraded);
+            } catch (RuntimeException ignored) {
+                // 重哈希属于性能优化，写库失败不阻断登录
+            }
+        }
+        userDao.updateLastLogin(user.getUserId());
+        user.setLastLogin(new java.util.Date());
+        return user;
+    }
+
+    private BusinessException lockedMessage(Attempt attempt) {
+        long minutes = (attempt.lockUntil - System.currentTimeMillis()) / 60000 + 1;
+        return new BusinessException("登录失败次数过多，请 " + minutes + " 分钟后再试");
     }
 
     public User register(String username, String password, String nickname, String email) throws BusinessException {

@@ -6,11 +6,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${empty pageTitle ? '一起吧 · 陪伴式同步共伴平台' : pageTitle}</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261214x">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261221a">
+    <link rel="stylesheet" href="${ctx}/static/css/assistant.css?v=20261218b">
     <link rel="icon" type="image/png" href="${ctx}/static/images/logo-cool.png">
 </head>
 <body>
-<script>window.__CTX__ = '${ctx}';</script>
+<script>window.__CTX__ = '${ctx}';document.documentElement.classList.add('js-motion');</script>
 <nav class="navbar">
     <a class="brand" href="${ctx}/home">
         <span class="brand-mark"><img src="${ctx}/static/images/logo-cool.png" alt="一起吧"></span>
@@ -32,8 +33,15 @@
         </c:if>
     </div>
     <div class="nav-right">
-        <span class="badge badge-muted" title="当前在线">🟢 <span class="num">${empty applicationScope.onlineCount ? 0 : applicationScope.onlineCount}</span> 在线</span>
-        <button class="icon-btn" type="button" data-theme-toggle title="切换深色模式">${cookie.theme.value == 'dark' ? '☀️' : '🌙'}</button>
+        <span class="badge badge-muted" title="当前在线">🟢 <span class="num" data-online-count>${empty applicationScope.onlineCount or applicationScope.onlineCount lt 0 ? 0 : applicationScope.onlineCount}</span> 在线</span>
+        <button class="theme-toggle" type="button" data-theme-toggle role="switch" aria-label="切换深浅主题" aria-checked="${cookie.theme.value == 'dark' ? 'true' : 'false'}" title="切换深色模式">
+            <span class="tt-track">
+                <i class="tt-cloud tt-cloud-a"></i>
+                <i class="tt-cloud tt-cloud-b"></i>
+                <i class="tt-stars"></i>
+                <span class="tt-thumb"><i class="tt-cell tt-sun"></i><i class="tt-cell tt-moon"></i></span>
+            </span>
+        </button>
         <c:choose>
             <c:when test="${not empty sessionScope.loginUser}">
                 <a class="user-chip" href="${ctx}/space" title="进入我的空间">

@@ -8,6 +8,8 @@
 <c:set var="activeNav" value=""/>
 <%@ include file="common/header.jspf" %>
 
+<canvas class="yq-particles" id="authParticles" aria-hidden="true"></canvas>
+
 <div class="book-stage" id="authStage" data-initial-mode="${mode == 'register' ? 'register' : 'login'}">
     <div class="auth-book" id="authBook">
         <div class="book-page book-left" id="bookLeft">
@@ -31,7 +33,7 @@
         <div class="quote">
             「今晚 8 点，房间里还有 4 个人在看书。<br>你不需要很厉害才能开始，你需要开始才会很厉害。」
         </div>
-        <button class="book-switch" type="button" data-auth-tab="register">去注册，开一本新手账 →</button>
+        <button class="book-switch" type="button" data-magnetic data-auth-tab="register">去注册，开一本新手账 →</button>
         <p class="book-motto">「每个今天，都是和同伴一起写的。」</p>
     </div>
 
@@ -48,7 +50,7 @@
         <div class="quote">
             「一个人走得快，<br>一群人走得远。」
         </div>
-        <button class="book-switch" type="button" data-auth-tab="login">← 已有账号，直接登录</button>
+        <button class="book-switch" type="button" data-magnetic data-auth-tab="login">← 已有账号，直接登录</button>
         <p class="book-motto">「今天的这一页，从注册开始写。」</p>
     </div>
 
@@ -74,7 +76,7 @@
                 <input class="input" id="login-password" type="password" name="password"
                        placeholder="请输入密码" autocomplete="current-password" required>
             </div>
-            <button class="btn btn-primary btn-block" type="submit">进入一起吧</button>
+            <button class="btn btn-primary btn-block" type="submit" data-magnetic>进入一起吧</button>
         </form>
         <div class="book-form-foot">
             <span class="hint">忘记密码？请联系管理员重置</span>
@@ -157,7 +159,7 @@
                            placeholder="再输入一次" autocomplete="new-password" required>
                 </div>
             </div>
-            <button class="btn btn-primary btn-block" type="submit">注册并开始</button>
+            <button class="btn btn-primary btn-block" type="submit" data-magnetic>注册并开始</button>
         </form>
         <div class="book-form-foot">
             <span class="hint">注册即表示同意一起吧社区规范</span>
@@ -411,6 +413,96 @@
         if (regUsername && regUsername.value.trim()) {
             runUsernameCheck();
         }
+    })();
+</script>
+
+<script>
+    // 登录页画布粒子：低密度漂浮 + 尾迹，移动端与减少动效时直接不启用
+    (function () {
+        var canvas = document.getElementById('authParticles');
+        if (!canvas || !canvas.getContext) { return; }
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return; }
+        if (window.innerWidth < 768) { return; }
+
+        var g = canvas.getContext('2d');
+        var dpr = Math.min(window.devicePixelRatio || 1, 2);
+        var W = 0, H = 0, dots = [];
+
+        function readColors() {
+            var css = getComputedStyle(document.documentElement);
+            var list = [
+                css.getPropertyValue('--primary').trim(),
+                css.getPropertyValue('--secondary').trim()
+            ].filter(Boolean);
+            return list.length ? list : ['#7D906B', '#E16B4D'];
+        }
+
+        var colors = readColors();
+
+        function resize() {
+            W = window.innerWidth;
+            H = window.innerHeight;
+            canvas.width = Math.round(W * dpr);
+            canvas.height = Math.round(H * dpr);
+            canvas.style.width = W + 'px';
+            canvas.style.height = H + 'px';
+            g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        function seed() {
+            var count = Math.round(Math.min(46, Math.max(18, W / 34)));
+            dots = [];
+            for (var i = 0; i < count; i++) {
+                dots.push({
+                    x: Math.random() * W,
+                    y: Math.random() * H,
+                    vx: (Math.random() - .5) * .3,
+                    vy: (Math.random() - .5) * .3,
+                    r: 1.6 + Math.random() * 2.6,
+                    color: colors[i % colors.length],
+                    trail: []
+                });
+            }
+        }
+
+        function frame() {
+            g.clearRect(0, 0, W, H);
+            for (var i = 0; i < dots.length; i++) {
+                var d = dots[i];
+                d.x += d.vx;
+                d.y += d.vy;
+                if (d.x < -24) { d.x = W + 24; }
+                if (d.x > W + 24) { d.x = -24; }
+                if (d.y < -24) { d.y = H + 24; }
+                if (d.y > H + 24) { d.y = -24; }
+
+                d.trail.push({ x: d.x, y: d.y });
+                if (d.trail.length > 12) { d.trail.shift(); }
+
+                for (var t = 0; t < d.trail.length; t++) {
+                    var p = d.trail[t];
+                    var k = (t + 1) / d.trail.length;
+                    g.globalAlpha = k * .3;
+                    g.fillStyle = d.color;
+                    g.beginPath();
+                    g.arc(p.x, p.y, d.r * k, 0, Math.PI * 2);
+                    g.fill();
+                }
+
+                g.globalAlpha = .72;
+                g.fillStyle = d.color;
+                g.beginPath();
+                g.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+                g.fill();
+            }
+            g.globalAlpha = 1;
+            requestAnimationFrame(frame);
+        }
+
+        resize();
+        seed();
+        window.addEventListener('resize', function () { resize(); seed(); });
+        frame();
     })();
 </script>
 

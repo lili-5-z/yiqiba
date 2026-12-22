@@ -15,6 +15,16 @@
         <url-pattern>/*</url-pattern>
     </filter-mapping>
 
+    <!-- 响应优化：GZIP + HTML 空白压缩 + 静态缓存头（全部随 WAR 部署） -->
+    <filter>
+        <filter-name>responsePerfFilter</filter-name>
+        <filter-class>cn.yiqiba.web.filter.ResponsePerfFilter</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>responsePerfFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
     <filter>
         <filter-name>authFilter</filter-name>
         <filter-class>cn.yiqiba.web.filter.AuthFilter</filter-class>

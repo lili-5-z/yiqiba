@@ -14,6 +14,7 @@ public final class ServiceFactory {
     private static final PostService POST = new PostService();
     private static final MessageService MESSAGE = new MessageService();
     private static final ReportService REPORT = new ReportService();
+    private static final AssistantService ASSISTANT = new AssistantService();
 
     private ServiceFactory() {
     }
@@ -29,4 +30,5 @@ public final class ServiceFactory {
     public static PostService post() { return POST; }
     public static MessageService message() { return MESSAGE; }
     public static ReportService report() { return REPORT; }
+    public static AssistantService assistant() { return ASSISTANT; }
 }

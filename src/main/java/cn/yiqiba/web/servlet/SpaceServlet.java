@@ -6,6 +6,7 @@ import cn.yiqiba.entity.SpaceProfile;
 import cn.yiqiba.entity.User;
 import cn.yiqiba.service.ServiceFactory;
 import cn.yiqiba.util.BusinessException;
+import cn.yiqiba.util.JsonUtil;
 import cn.yiqiba.util.SpaceUploads;
 import cn.yiqiba.web.BaseServlet;
 
@@ -90,16 +91,11 @@ public class SpaceServlet extends BaseServlet {
             req.setAttribute("myPosts", rawPosts);
             req.setAttribute("myPostFeed", ServiceFactory.post().buildFeed(loginUser, rawPosts));
         } else if (page.isEmpty()) {
-            List<Map<String, Object>> rooms = ServiceFactory.room().listMy(ownerId);
-            rooms.removeIf(room -> {
-                String status = String.valueOf(room.get("status"));
-                return !"APPROVED".equals(status) && !"IN_PROGRESS".equals(status);
-            });
+            // 访客空间首页只展示对方公开发布的动态，用与本人“我的发布”相同的卡片数据
             List<Map<String, Object>> posts = ServiceFactory.post().listByUser(ownerId);
             posts.removeIf(post -> !"APPROVED".equals(String.valueOf(post.get("status"))));
-            req.setAttribute("myRooms", rooms);
-            req.setAttribute("myGoals", ServiceFactory.goal().listMy(ownerId));
             req.setAttribute("myPosts", posts);
+            req.setAttribute("myPostFeed", ServiceFactory.post().buildFeed(loginUser, posts));
         }
 
         switch (page) {
@@ -194,6 +190,13 @@ public class SpaceServlet extends BaseServlet {
                         throw new BusinessException("请选择背景图片");
                     }
                     ServiceFactory.space().savePageBackground(me, key, box, url);
+                    if (isAjax(req)) {
+                        Map<String, Object> data = new LinkedHashMap<>();
+                        data.put("target", box ? "box" : "page");
+                        data.put("url", url);
+                        JsonUtil.ok(resp, box ? "内容框背景已更新" : "页面背景已更新", data);
+                        return;
+                    }
                     flash(req, box ? "内容框背景已更新" : "页面背景已更新");
                     redirect(req, resp, back + "?id=" + me);
                     return;
@@ -201,6 +204,13 @@ public class SpaceServlet extends BaseServlet {
                 case "clearBg": {
                     boolean box = "box".equals(param(req, "target"));
                     ServiceFactory.space().savePageBackground(me, pageKey(page(req)), box, null);
+                    if (isAjax(req)) {
+                        Map<String, Object> data = new LinkedHashMap<>();
+                        data.put("target", box ? "box" : "page");
+                        data.put("url", null);
+                        JsonUtil.ok(resp, box ? "内容框背景已恢复，可重新上传" : "页面背景已恢复，可重新上传", data);
+                        return;
+                    }
                     flash(req, box ? "内容框背景已恢复，可重新上传" : "页面背景已恢复，可重新上传");
                     redirect(req, resp, back + "?id=" + me);
                     return;
@@ -342,12 +352,26 @@ public class SpaceServlet extends BaseServlet {
                     return;
             }
         } catch (BusinessException e) {
+            if (isAjax(req)) {
+                JsonUtil.fail(resp, e.getMessage());
+                return;
+            }
             flashError(req, e.getMessage());
             redirect(req, resp, back + "?id=" + loginUser.getUserId());
         } catch (Exception e) {
+            if (isAjax(req)) {
+                JsonUtil.fail(resp, "操作失败，请稍后再试");
+                return;
+            }
             flashError(req, "操作失败，请稍后再试");
             redirect(req, resp, back + "?id=" + loginUser.getUserId());
         }
+    }
+
+    private boolean isAjax(HttpServletRequest req) {
+        String requestedWith = req.getHeader("X-Requested-With");
+        String accept = req.getHeader("Accept");
+        return "XMLHttpRequest".equals(requestedWith) || (accept != null && accept.contains("application/json"));
     }
 
     private String page(HttpServletRequest req) {

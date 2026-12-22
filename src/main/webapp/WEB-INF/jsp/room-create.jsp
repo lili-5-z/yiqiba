@@ -10,6 +10,9 @@
 <%@ include file="common/header.jspf" %>
 <c:set var="formAction" value="${ctx}/room/create"/>
 <c:if test="${not empty editRoom}"><c:set var="formAction" value="${ctx}/room/update"/></c:if>
+<c:set var="resubmit" value="${not empty editRoom and (editRoom.status == 'PENDING' or editRoom.status == 'REJECTED')}"/>
+<c:set var="editDescText" value="${resubmit ? '修改后会重新提交审核，通过后其他用户才能加入。' : '修改后立即生效，房间当前状态不变。'}"/>
+<c:set var="saveLabel" value="${resubmit ? '保存并重新提交审核' : '保存修改'}"/>
 <c:set var="startValue" value="${param.startTime}"/>
 <c:set var="endValue" value="${param.endTime}"/>
 <c:if test="${empty startValue && not empty editRoom}"><c:set var="startValue"><fmt:formatDate value="${editRoom.start_time}" pattern="yyyy-MM-dd'T'HH:mm"/></c:set></c:if>
@@ -19,7 +22,7 @@
     <div class="section-head">
         <div>
             <h2 id="createTitle">${empty editRoom ? '＋ 创建房间' : '✎ 编辑房间'}</h2>
-            <div class="sub" id="createDesc">${empty editRoom ? '创建后即可发布；房间信息命中风控词时会进入人工审核。' : '修改后会重新提交审核，通过后其他用户才能加入。'}</div>
+            <div class="sub" id="createDesc">${empty editRoom ? '创建后即可发布；房间信息命中风控词时会进入人工审核。' : editDescText}</div>
         </div>
         <a class="btn btn-ghost btn-sm" href="${ctx}/room/list">返回列表</a>
     </div>
@@ -87,7 +90,7 @@
             <div class="hint hidden" id="noContentHint"></div>
 
             <div class="form-actions">
-                <button class="btn btn-primary" type="submit">${empty editRoom ? '发布房间' : '保存并重新提交审核'}</button>
+                <button class="btn btn-primary" type="submit">${empty editRoom ? '发布房间' : saveLabel}</button>
                 <a class="btn btn-ghost" href="${ctx}/room/list">取消</a>
             </div>
         </form>
@@ -107,6 +110,7 @@
         var contentRef = document.getElementById('contentRef');
         var form = contentRef.form;
         var EDIT_MODE = ${not empty editRoom ? 'true' : 'false'};
+        var EDIT_DESC = descEl.textContent;
 
         // 每种房型自己的标题、说明、字段文案与提示，切换时同步改
         var CONFIG = {
@@ -153,8 +157,13 @@
 
         function applyType(type) {
             var cfg = CONFIG[type] || CONFIG.FOCUS;
-            titleEl.textContent = cfg.title;
-            descEl.textContent = cfg.desc + '命中风控词时会进入人工审核。';
+            if (EDIT_MODE) {
+                titleEl.textContent = '✎ 编辑房间';
+                descEl.textContent = EDIT_DESC;
+            } else {
+                titleEl.textContent = cfg.title;
+                descEl.textContent = cfg.desc + '命中风控词时会进入人工审核。';
+            }
             contentFields.classList.toggle('hidden', !cfg.content);
             noContentHint.classList.toggle('hidden', cfg.content);
             noContentHint.innerHTML = cfg.content ? '' : cfg.noContent;

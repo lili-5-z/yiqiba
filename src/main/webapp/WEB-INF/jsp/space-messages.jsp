@@ -72,11 +72,6 @@
 
 <script>
     (function () {
-        var stage = document.getElementById('boardStage');
-        if (!stage) { return; }
-        var notes = Array.prototype.slice.call(stage.querySelectorAll('[data-note]'));
-        if (!notes.length) { return; }
-
         function shuffle(arr) {
             for (var i = arr.length - 1; i > 0; i--) {
                 var j = Math.floor(Math.random() * (i + 1));
@@ -88,6 +83,10 @@
         }
 
         function layout() {
+            var stage = document.getElementById('boardStage');
+            if (!stage) { return; }
+            var notes = Array.prototype.slice.call(stage.querySelectorAll('[data-note]'));
+            if (!notes.length) { return; }
             var w = stage.clientWidth;
             if (w < 10) { return; }
             var cols = w >= 920 ? 4 : (w >= 640 ? 3 : 2);
@@ -124,14 +123,28 @@
             });
         }
 
-        var timer = null;
-        function relayout() {
-            clearTimeout(timer);
-            timer = setTimeout(layout, 120);
+        // 暴露最新布局函数，全局监听只绑定一次；局部切换后重新执行本脚本即可重新排布新便签
+        window.__yqbBoardLayout = layout;
+
+        if (!window.__yqbBoardBound) {
+            window.__yqbBoardBound = true;
+            var timer = null;
+            window.addEventListener('resize', function () {
+                clearTimeout(timer);
+                timer = setTimeout(function () {
+                    if (typeof window.__yqbBoardLayout === 'function') { window.__yqbBoardLayout(); }
+                }, 120);
+            });
+            window.addEventListener('load', function () {
+                var stage = document.getElementById('boardStage');
+                if (stage && !stage.querySelector('.board-note.placed') && typeof window.__yqbBoardLayout === 'function') {
+                    window.__yqbBoardLayout();
+                }
+            });
         }
 
-        window.addEventListener('load', layout);
-        window.addEventListener('resize', relayout);
+        // 立即排布：局部切换不会再次触发 window.load，必须当场显示便签
+        layout();
     })();
 </script>
 

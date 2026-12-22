@@ -29,8 +29,8 @@ public class PostService {
 
         String rawContent = content == null ? "" : content.trim();
         String plain = HtmlSanitizer.toPlainText(rawContent);
-        if (plain.length() < 10) {
-            throw new BusinessException("正文至少 10 个字");
+        if (plain.length() < 2) {
+            throw new BusinessException("正文至少 2 个字");
         }
         if (plain.length() > 50000) {
             throw new BusinessException("正文不能超过 50000 字");
@@ -100,8 +100,8 @@ public class PostService {
         }
         String rawContent = content == null ? "" : content.trim();
         String plain = HtmlSanitizer.toPlainText(rawContent);
-        if (plain.length() < 10) {
-            throw new BusinessException("正文至少 10 个字");
+        if (plain.length() < 2) {
+            throw new BusinessException("正文至少 2 个字");
         }
         if (plain.length() > 50000) {
             throw new BusinessException("正文不能超过 50000 字");

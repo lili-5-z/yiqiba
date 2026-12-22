@@ -10,6 +10,9 @@ public interface RoomDao {
 
     int update(Room room);
 
+    /** 物理删除房间及其关联数据（成员、聊天、书架、队列、专注记录等）。 */
+    int deleteRoomCascade(long roomId);
+
     Room findById(long roomId);
 
     Map<String, Object> findDetail(long roomId, long viewerId);

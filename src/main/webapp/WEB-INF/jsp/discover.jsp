@@ -16,15 +16,15 @@
         </div>
         <c:choose>
             <c:when test="${not empty sessionScope.loginUser}">
-                <a class="btn btn-primary btn-sm" href="${ctx}/discover?action=create">＋ 发布动态</a>
+                <a class="btn btn-primary btn-sm" data-magnetic href="${ctx}/discover?action=create">＋ 发布动态</a>
             </c:when>
             <c:otherwise>
-                <a class="btn btn-primary btn-sm" href="${ctx}/login">登录后发布</a>
+                <a class="btn btn-primary btn-sm" data-magnetic href="${ctx}/login">登录后发布</a>
             </c:otherwise>
         </c:choose>
     </div>
 
-    <div class="discover-filter">
+    <div class="discover-filter" data-reveal>
         <a class="discover-filter-tab ${not favoritesOnly and empty activeTag and empty keyword ? 'active' : ''}" href="${ctx}/discover">全部动态</a>
         <a class="discover-filter-tab ${favoritesOnly ? 'active' : ''}"
            href="${ctx}/discover?filter=favorite">⭐ 我的收藏</a>

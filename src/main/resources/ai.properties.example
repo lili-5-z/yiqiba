@@ -1,0 +1,9 @@
+# 伴伴 AI 助手配置示例：复制为 ai.properties 后填写真实 Key。
+# ai.properties 已被 .gitignore 忽略，不会提交到 GitHub。
+# 智谱 GLM：https://open.bigmodel.cn/api/paas/v4/chat/completions
+ai.enabled=true
+ai.api.key=your_zhipu_api_key
+ai.api.model=glm-4.7-flash
+ai.api.url=https://open.bigmodel.cn/api/paas/v4/chat/completions
+ai.api.timeout.connect=5000
+ai.api.timeout.read=20000

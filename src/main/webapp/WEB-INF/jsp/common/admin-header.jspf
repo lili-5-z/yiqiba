@@ -7,7 +7,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${empty adminPageTitle ? '管理后台' : adminPageTitle} · 一起吧</title>
-    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261214x">
+    <link rel="stylesheet" href="${ctx}/static/css/app.css?v=20261221a">
     <link rel="icon" type="image/png" href="${ctx}/static/images/logo-cool.png">
 </head>
 <body class="admin-body">
@@ -45,10 +45,6 @@
         </nav>
         <div class="admin-sidebar-foot">
             <a class="admin-nav-link" href="${ctx}/home"><span>←</span>返回首页</a>
-            <div class="admin-sidebar-user">
-                <span class="avatar">${fn:substring(sessionScope.loginUser.nickname, 0, 1)}</span>
-                <span><b>${sessionScope.loginUser.nickname}</b><small>${sessionScope.loginUser.role == 'ADMIN' ? '管理员' : '审核员'}</small></span>
-            </div>
         </div>
     </aside>
     <div class="admin-main">
@@ -59,7 +55,21 @@
             </div>
             <div class="admin-topbar-actions">
                 <a class="btn btn-ghost btn-sm" href="${ctx}/home">查看前台</a>
-                <button class="icon-btn" type="button" data-theme-toggle title="切换深色模式">${cookie.theme.value == 'dark' ? '☀️' : '🌙'}</button>
+                <button class="theme-toggle" type="button" data-theme-toggle role="switch" aria-label="切换深浅主题" aria-checked="${cookie.theme.value == 'dark' ? 'true' : 'false'}" title="切换深色模式">
+                    <span class="tt-track">
+                        <i class="tt-cloud tt-cloud-a"></i>
+                        <i class="tt-cloud tt-cloud-b"></i>
+                        <i class="tt-stars"></i>
+                        <span class="tt-thumb"><i class="tt-cell tt-sun"></i><i class="tt-cell tt-moon"></i></span>
+                    </span>
+                </button>
+                <div class="admin-user-chip">
+                    <span class="avatar">${fn:substring(sessionScope.loginUser.nickname, 0, 1)}</span>
+                    <span class="admin-user-meta">
+                        <b>${sessionScope.loginUser.nickname}</b>
+                        <small>${sessionScope.loginUser.role == 'ADMIN' ? '管理员' : '审核员'}</small>
+                    </span>
+                </div>
                 <a class="icon-btn" href="${ctx}/logout" title="退出登录">⏻</a>
             </div>
         </header>

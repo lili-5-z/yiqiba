@@ -28,7 +28,7 @@ import java.util.Map;
 
 /** 房间相关：列表、详情、创建、加入、退出与房主控制。 */
 @WebServlet("/room/*")
-@MultipartConfig(maxFileSize = 20L * 1024 * 1024, maxRequestSize = 25L * 1024 * 1024)
+@MultipartConfig(maxFileSize = 500L * 1024 * 1024, maxRequestSize = 540L * 1024 * 1024)
 public class RoomServlet extends BaseServlet {
 
     /** 房间列表每页条数。 */
@@ -44,7 +44,9 @@ public class RoomServlet extends BaseServlet {
                 long roomId = longParam(req, "id");
                 // 封禁期间所有访客均只显示封禁说明；到期后 bannedInfo 会自动解除封禁。
                 cn.yiqiba.entity.Room bannedRoom = ServiceFactory.room().bannedInfo(roomId);
-                if (bannedRoom != null) {
+                boolean bannedOwner = bannedRoom != null && user != null && bannedRoom.getOwnerId() != null
+                        && bannedRoom.getOwnerId().longValue() == user.getUserId();
+                if (bannedRoom != null && !bannedOwner) {
                     req.setAttribute("bannedRoom", bannedRoom);
                     forward(req, resp, "room-banned");
                     return;
@@ -68,9 +70,8 @@ public class RoomServlet extends BaseServlet {
                 Map<String, Object> editRoom = ServiceFactory.room().detail(editRoomId, viewerId, user);
                 boolean owner = user != null && editRoom.get("owner_id") != null
                         && ((Number) editRoom.get("owner_id")).longValue() == user.getUserId();
-                String editStatus = String.valueOf(editRoom.get("status"));
-                if (!owner || (!"PENDING".equals(editStatus) && !"REJECTED".equals(editStatus))) {
-                    flashError(req, "只有待审核或已驳回的房间可以修改");
+                if (!owner) {
+                    flashError(req, "只有房主可以修改房间");
                     redirect(req, resp, "/room/detail?id=" + editRoomId);
                     return;
                 }
@@ -248,6 +249,10 @@ public class RoomServlet extends BaseServlet {
                 update(req, resp, user);
                 return;
             }
+            if ("/delete".equals(action)) {
+                delete(req, resp, user);
+                return;
+            }
             if ("/create".equals(action)) {
                 create(req, resp, user);
                 return;
@@ -336,6 +341,28 @@ public class RoomServlet extends BaseServlet {
                 String url = SpaceUploads.saveAudio(part, req);
                 ServiceFactory.room().voice(longParam(req, "roomId"), user.getUserId(), url);
                 JsonUtil.ok(resp, "语音已发送");
+                return;
+            }
+            if ("/video/upload".equals(action)) {
+                // 观影房直接上传本地视频换片：保存到站内持久化目录，返回可同步直链
+                long videoRoomId = longParam(req, "roomId");
+                ServiceFactory.room().checkVideoUpload(videoRoomId, user.getUserId());
+                Part videoPart = req.getPart("file");
+                String videoPath = SpaceUploads.saveRoomVideo(videoPart, videoRoomId);
+                String videoTitle = param(req, "contentTitle");
+                if (videoTitle == null || videoTitle.isEmpty()) {
+                    videoTitle = displayName(videoPart.getSubmittedFileName());
+                    int dot = videoTitle.lastIndexOf('.');
+                    if (dot > 0) {
+                        videoTitle = videoTitle.substring(0, dot);
+                    }
+                }
+                if (videoTitle.length() > 100) {
+                    videoTitle = videoTitle.substring(0, 100);
+                }
+                ServiceFactory.room().changeContent(videoRoomId, user.getUserId(), videoPath, videoTitle);
+                cn.yiqiba.web.ws.PlayerSyncEndpoint.broadcastContent(videoRoomId, videoPath, videoTitle);
+                JsonUtil.ok(resp, "本地视频已上传并换片", videoPath);
                 return;
             }
             if ("/content".equals(action)) {
@@ -444,7 +471,7 @@ public class RoomServlet extends BaseServlet {
         } catch (BusinessException e) {
             JsonUtil.fail(resp, e.getMessage());
         } catch (IllegalStateException e) {
-            JsonUtil.fail(resp, "上传文件超过大小限制：图片≤5MB、附件/语音≤20MB");
+            JsonUtil.fail(resp, "上传文件超过大小限制：图片≤5MB、附件/语音≤20MB、本地视频≤500MB");
         } catch (Exception e) {
             JsonUtil.fail(resp, "操作失败，请确认文件格式或大小");
         }
@@ -484,7 +511,10 @@ public class RoomServlet extends BaseServlet {
                     param(req, "title"), param(req, "description"), param(req, "contentRef"),
                     param(req, "contentTitle"), intParam(req, "maxMembers", 30),
                     param(req, "startTime"), param(req, "endTime"));
-            flash(req, "房间已修改并重新提交审核，通过后其他用户才能加入");
+            String status = String.valueOf(ServiceFactory.room().findById(roomId).getStatus());
+            flash(req, "PENDING".equals(status)
+                    ? "房间已修改并重新提交审核，通过后其他用户才能加入"
+                    : "房间信息已更新");
             redirect(req, resp, "/room/detail?id=" + roomId);
         } catch (BusinessException e) {
             if (roomId > 0) {
@@ -496,6 +526,21 @@ public class RoomServlet extends BaseServlet {
             }
             req.setAttribute("errorMessage", e.getMessage());
             forward(req, resp, "room-create");
+        }
+    }
+
+    /** 房主删除自己创建的房间；关联数据由服务层级联清理。 */
+    private void delete(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException {
+        long roomId = 0L;
+        try {
+            roomId = longParam(req, "roomId");
+            ServiceFactory.room().deleteOwnRoom(roomId, user.getUserId());
+            flash(req, "房间已删除");
+            redirect(req, resp, "/room/list");
+        } catch (BusinessException e) {
+            flashError(req, e.getMessage());
+            redirect(req, resp, roomId > 0 ? "/room/detail?id=" + roomId : "/room/list");
         }
     }
 

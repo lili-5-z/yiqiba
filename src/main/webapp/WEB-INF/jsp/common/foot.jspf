@@ -1,4 +1,42 @@
-<script src="${ctx}/static/js/app.js?v=20261209g"></script>
+<%@ page pageEncoding="UTF-8" %>
+<!-- 伴伴 AI 助手 -->
+<div class="bb-assistant" id="bbAssistant">
+    <button class="bb-fab" id="bbFab" type="button" title="打开伴伴助手" aria-label="打开伴伴助手"><img class="bb-fab-icon" src="${ctx}/static/images/banban.jpg" alt="伴伴"></button>
+    <section class="bb-panel" id="bbPanel" role="dialog" aria-label="伴伴助手" hidden>
+        <header class="bb-head">
+            <span class="bb-avatar"><img src="${ctx}/static/images/banban.jpg" alt="伴伴"></span>
+            <span class="bb-title">伴伴</span>
+            <span class="bb-head-spacer"></span>
+            <span class="bb-subtitle">共伴小助手</span>
+            <button class="bb-icon-btn" id="bbHistoryBtn" type="button" title="历史对话">☰</button>
+            <button class="bb-icon-btn" id="bbNewBtn" type="button" title="新建对话">＋</button>
+            <button class="bb-icon-btn bb-close" id="bbCloseBtn" type="button" title="关闭">✕</button>
+        </header>
+        <div class="bb-body">
+            <div class="bb-scroll" id="bbScroll"></div>
+            <div class="bb-history" id="bbHistory" hidden>
+                <div class="bb-history-head">
+                    <b>历史对话</b>
+                    <button class="bb-history-close" type="button">关闭</button>
+                </div>
+                <div id="bbHistoryList"></div>
+            </div>
+        </div>
+        <footer class="bb-foot">
+            <div class="bb-input-row">
+                <input class="bb-input" id="bbInput" type="text" maxlength="500" placeholder="说说你想找什么样的搭子…" aria-label="输入消息">
+                <button class="bb-send" id="bbSendBtn" type="button" title="发送" aria-label="发送">↑</button>
+            </div>
+            <div class="bb-quick" id="bbQuick">
+                <button type="button" data-q="找考研搭子">找考研搭子</button>
+                <button type="button" data-q="怎么建房间">怎么建房间</button>
+                <button type="button" data-q="我的打卡">我的打卡</button>
+            </div>
+        </footer>
+    </section>
+</div>
+<script src="${ctx}/static/js/assistant.js?v=20261218b"></script>
+<script src="${ctx}/static/js/app.js?v=20261221a"></script>
 <script src="${ctx}/static/js/composer.js?v=20261211h"></script>
 </body>
 </html>

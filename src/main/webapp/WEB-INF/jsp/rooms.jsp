@@ -21,6 +21,7 @@
             <div class="featured-grid">
                 <c:forEach var="fr" items="${featuredRooms}" varStatus="fs">
                     <a class="featured-card type-${fr.room_type} ${fs.index == 0 ? 'featured-primary' : 'featured-secondary'}"
+                       data-reveal style="--i:${fs.index}"
                        href="${ctx}/room/detail?id=${fr.room_id}">
                         <div class="featured-cover">
                             <span class="featured-cover-icon">${fr.room_type == 'FOCUS' ? '🎯' : (fr.room_type == 'MUSIC' ? '🎧' : (fr.room_type == 'VIDEO' ? '🎬' : (fr.room_type == 'VOICE' ? '🎙️' : '📖')))}</span>
@@ -47,7 +48,10 @@
                             </div>
                             <div class="featured-foot">
                                 <span class="featured-owner">👤 <c:out value="${fr.owner_name}"/></span>
-                                <span class="featured-member">👥 ${fr.member_count}/${fr.max_members} 人</span>
+                                <span class="featured-foot-right">
+                                    <span class="live-online" data-online-room="${fr.room_id}"><i class="dot"></i><span data-online-text>-- 人在线</span></span>
+                                    <span class="featured-member">👥 ${fr.member_count}/${fr.max_members} 人</span>
+                                </span>
                             </div>
                         </div>
                     </a>
@@ -64,7 +68,7 @@
         <c:if test="${sort != 'hot'}"><c:param name="sort" value="${sort}"/></c:if>
     </c:url>
 
-    <div class="room-filter-bar">
+    <div class="room-filter-bar" data-reveal>
         <form class="room-filter-tools" method="get" action="${ctx}/room/list">
             <input type="hidden" name="filter" value="${fn:escapeXml(filter)}">
             <div class="room-tools-left">
@@ -86,7 +90,7 @@
                     <option value="newest" ${sort == 'newest' ? 'selected' : ''}>🕒 最新</option>
                 </select>
                 <c:if test="${not empty sessionScope.loginUser}">
-                    <a class="btn btn-primary btn-sm room-create-btn" href="${ctx}/room/create">＋ 创建</a>
+                    <a class="btn btn-primary btn-sm room-create-btn" data-magnetic href="${ctx}/room/create">＋ 创建</a>
                 </c:if>
             </div>
         </form>
@@ -103,8 +107,8 @@
     </c:if>
 
     <div class="room-grid">
-        <c:forEach var="r" items="${rooms}">
-            <a class="room-card type-${r.room_type}" href="${ctx}/room/detail?id=${r.room_id}">
+        <c:forEach var="r" items="${rooms}" varStatus="rs">
+            <a class="room-card type-${r.room_type}" data-reveal style="--i:${rs.index % 3}" href="${ctx}/room/detail?id=${r.room_id}">
                 <div class="room-card-top">
                     <div class="flex gap-10">
                         <span class="room-icon">${r.room_type == 'FOCUS' ? '🎯' : (r.room_type == 'MUSIC' ? '🎧' : (r.room_type == 'VIDEO' ? '🎬' : (r.room_type == 'VOICE' ? '🎙️' : '📖')))}</span>

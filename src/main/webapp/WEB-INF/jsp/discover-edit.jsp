@@ -50,7 +50,7 @@
 
             <div class="doc-field">
                 <div class="doc-field-head">
-                    <label>正文 <span class="doc-label-hint">（10-50000 字，支持富文本）</span></label>
+                    <label>正文 <span class="doc-label-hint">（2-50000 字，支持富文本）</span></label>
                     <span class="doc-counter"><span id="content-count">0</span> / 50000</span>
                 </div>
 
@@ -112,13 +112,20 @@
                                 </c:otherwise>
                             </c:choose>
                             <label class="doc-existing-op">
-                                <input type="checkbox" name="removeMedia" value="1"> 移除现有${post.media_type == 'VIDEO' ? '视频' : '图片'}
+                                <input type="checkbox" name="removeMedia" value="1" id="remove-media-check"> 移除现有${post.media_type == 'VIDEO' ? '视频' : '图片'}
                             </label>
                         </div>
                     </c:if>
                     <input class="input doc-file" id="post-media" type="file" name="media"
                            accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm">
-                    <div class="hint">图片 ≤ 5MB（jpg / png / gif / webp）；视频 ≤ 200MB（mp4 / webm）</div>
+                    <div class="hint">图片 ≤ 5MB（jpg / png / gif / webp）；视频 ≤ 500MB（mp4 / webm）</div>
+                    <input type="hidden" name="mediaUrl" id="post-media-url" value="">
+                    <input type="hidden" name="mediaType" id="post-media-type" value="">
+                    <div class="hint post-upload-status" id="post-media-status" hidden>
+                        <span id="post-media-status-text"></span>
+                        <button type="button" class="post-upload-clear" id="post-media-clear" hidden>移除</button>
+                    </div>
+                    <div class="doc-upload-preview" id="post-media-preview" hidden></div>
                 </div>
 
                 <div class="doc-field">
@@ -127,13 +134,19 @@
                         <div class="doc-existing">
                             <span class="doc-existing-name">📎 <c:out value="${post.attachment_name}"/></span>
                             <label class="doc-existing-op">
-                                <input type="checkbox" name="removeAttachment" value="1"> 移除现有附件
+                                <input type="checkbox" name="removeAttachment" value="1" id="remove-attachment-check"> 移除现有附件
                             </label>
                         </div>
                     </c:if>
                     <input class="input doc-file" id="post-attachment" type="file" name="attachment"
                            accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip,.rar,.7z">
                     <div class="hint">支持 pdf / word / excel / ppt / txt / md / 压缩包，单个 ≤ 20MB</div>
+                    <input type="hidden" name="attachmentUrl" id="post-attachment-url" value="">
+                    <input type="hidden" name="attachmentName" id="post-attachment-name" value="">
+                    <div class="hint post-upload-status" id="post-attachment-status" hidden>
+                        <span id="post-attachment-status-text"></span>
+                        <button type="button" class="post-upload-clear" id="post-attachment-clear" hidden>移除</button>
+                    </div>
                 </div>
             </div>
 
@@ -146,9 +159,8 @@
             </div>
         </form>
     </div>
+    <input type="file" id="editor-image-input" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
 </div>
-
-<input type="file" id="editor-image-input" accept="image/jpeg,image/png,image/gif,image/webp" hidden>
 
 <script>
 (function () {
@@ -163,6 +175,23 @@
     var imageInput = document.getElementById('editor-image-input');
     var mediaInput = document.getElementById('post-media');
     var attachmentInput = document.getElementById('post-attachment');
+    var mediaUrlField = document.getElementById('post-media-url');
+    var mediaTypeField = document.getElementById('post-media-type');
+    var mediaStatus = document.getElementById('post-media-status');
+    var mediaStatusText = document.getElementById('post-media-status-text');
+    var mediaClearBtn = document.getElementById('post-media-clear');
+    var mediaPreview = document.getElementById('post-media-preview');
+    var attachmentUrlField = document.getElementById('post-attachment-url');
+    var attachmentNameField = document.getElementById('post-attachment-name');
+    var attachmentStatus = document.getElementById('post-attachment-status');
+    var attachmentStatusText = document.getElementById('post-attachment-status-text');
+    var attachmentClearBtn = document.getElementById('post-attachment-clear');
+    var removeMediaCheck = document.getElementById('remove-media-check');
+    var removeAttachmentCheck = document.getElementById('remove-attachment-check');
+    var mediaUploading = false;
+    var attachmentUploading = false;
+    var mediaUploadError = '';
+    var attachmentUploadError = '';
     var ctxPath = '${pageContext.request.contextPath}';
     var savedRange = null;
     if (!editor || !hidden || !form) {
@@ -220,6 +249,7 @@
             }
             document.execCommand('createLink', false, url);
         } else if (cmd === 'insertImage') {
+            if (!imageInput) { return; }
             imageInput.value = '';
             imageInput.click();
             return;
@@ -229,7 +259,7 @@
         refresh();
     });
 
-    imageInput.addEventListener('change', function () {
+    if (imageInput) imageInput.addEventListener('change', function () {
         var file = imageInput.files && imageInput.files[0];
         if (!file) {
             return;
@@ -269,6 +299,106 @@
         return idx < 0 ? '' : name.substring(idx + 1).toLowerCase();
     }
 
+    function formatBytes(bytes) {
+        if (!bytes && bytes !== 0) { return ''; }
+        if (bytes >= 1024 * 1024) { return (bytes / 1024 / 1024).toFixed(1) + 'MB'; }
+        if (bytes >= 1024) { return Math.round(bytes / 1024) + 'KB'; }
+        return bytes + 'B';
+    }
+
+    function setUploadStatus(box, textEl, text, isError, showClear) {
+        if (!box || !textEl) { return; }
+        textEl.textContent = text;
+        textEl.style.color = isError ? 'var(--danger, #c0392b)' : '';
+        box.hidden = !text;
+        var btn = box.querySelector('.post-upload-clear');
+        if (btn) { btn.hidden = !showClear; }
+    }
+
+    function renderMediaPreview(url, type, name) {
+        if (!mediaPreview) { return; }
+        mediaPreview.innerHTML = '';
+        if (!url) {
+            mediaPreview.hidden = true;
+            return;
+        }
+        var el;
+        if (type === 'VIDEO') {
+            el = document.createElement('video');
+            el.controls = true;
+            el.preload = 'metadata';
+            el.src = ctxPath + url;
+        } else {
+            el = document.createElement('img');
+            el.alt = name || '已上传图片';
+            el.src = ctxPath + url;
+        }
+        mediaPreview.appendChild(el);
+        mediaPreview.hidden = false;
+    }
+
+    function clearMediaSelection() {
+        if (mediaInput) { mediaInput.value = ''; }
+        if (mediaUrlField) { mediaUrlField.value = ''; }
+        if (mediaTypeField) { mediaTypeField.value = ''; }
+        mediaUploadError = '';
+        mediaUploading = false;
+        renderMediaPreview('', '', '');
+        setUploadStatus(mediaStatus, mediaStatusText, '', false, false);
+    }
+
+    function setMediaUploaded(url, type, name, size) {
+        if (mediaUrlField) { mediaUrlField.value = url; }
+        if (mediaTypeField) { mediaTypeField.value = type; }
+        mediaUploadError = '';
+        mediaUploading = false;
+        if (mediaInput) { mediaInput.value = ''; }
+        if (removeMediaCheck) { removeMediaCheck.checked = false; }
+        var label = type === 'VIDEO' ? '视频' : '图片';
+        setUploadStatus(mediaStatus, mediaStatusText,
+            '新' + label + '已上传：' + (name || '') + (size ? '（' + formatBytes(size) + '）' : '') + '，保存后替换', false, true);
+        renderMediaPreview(url, type, name);
+    }
+
+    function clearAttachmentSelection() {
+        if (attachmentInput) { attachmentInput.value = ''; }
+        if (attachmentUrlField) { attachmentUrlField.value = ''; }
+        if (attachmentNameField) { attachmentNameField.value = ''; }
+        attachmentUploadError = '';
+        attachmentUploading = false;
+        setUploadStatus(attachmentStatus, attachmentStatusText, '', false, false);
+    }
+
+    function uploadWithProgress(url, formData, onProgress) {
+        return new Promise(function (resolve, reject) {
+            var xhr = new XMLHttpRequest();
+            xhr.open('POST', ctxPath + url, true);
+            xhr.withCredentials = true;
+            xhr.upload.onprogress = function (ev) {
+                if (ev.lengthComputable && onProgress) {
+                    onProgress(Math.round(ev.loaded / ev.total * 100));
+                }
+            };
+            xhr.onload = function () {
+                var json = null;
+                try { json = JSON.parse(xhr.responseText); } catch (err) { json = null; }
+                if (!json) {
+                    reject(new Error('服务器返回异常（' + xhr.status + '）'));
+                    return;
+                }
+                if (json.code !== 0) {
+                    reject(new Error(json.msg || '上传失败'));
+                    return;
+                }
+                resolve(json.data || {});
+            };
+            xhr.onerror = function () {
+                reject(new Error('网络异常，上传中断'));
+            };
+            xhr.send(formData);
+        });
+    }
+
     function checkFiles() {
         var videoExt = ['mp4', 'webm'];
         var imageExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
@@ -279,8 +409,8 @@
             var ext = fileExt(media.name);
             total += media.size;
             if (videoExt.indexOf(ext) >= 0) {
-                if (media.size > 200 * 1024 * 1024) {
-                    return '视频不能超过 200MB（当前 ' + (media.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传';
+                if (media.size > 500 * 1024 * 1024) {
+                    return '视频不能超过 500MB（当前 ' + (media.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传';
                 }
             } else if (imageExt.indexOf(ext) >= 0) {
                 if (media.size > 5 * 1024 * 1024) {
@@ -300,10 +430,128 @@
                 return '附件不能超过 20MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB）';
             }
         }
-        if (total > 220 * 1024 * 1024) {
-            return '视频与附件合计不能超过 220MB，请分开上传';
+        if (total > 520 * 1024 * 1024) {
+            return '视频与附件合计不能超过 520MB（视频 500MB + 附件 20MB）';
         }
         return null;
+    }
+
+    if (mediaInput) {
+        mediaInput.addEventListener('change', function () {
+            var file = mediaInput.files && mediaInput.files[0];
+            if (!file) { return; }
+            var err = null;
+            var ext = fileExt(file.name);
+            var isVideo = ['mp4', 'webm'].indexOf(ext) >= 0;
+            var isImage = ['jpg', 'jpeg', 'png', 'gif', 'webp'].indexOf(ext) >= 0;
+            if (!isVideo && !isImage) {
+                err = '“图片 / 视频”仅支持 jpg、png、gif、webp 图片或 mp4、webm 视频';
+            } else if (isVideo && file.size > 500 * 1024 * 1024) {
+                err = '视频不能超过 500MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB），请压缩后再上传';
+            } else if (isImage && file.size > 5 * 1024 * 1024) {
+                err = '图片不能超过 5MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB）';
+            }
+            if (err) {
+                mediaInput.value = '';
+                mediaUrlField.value = '';
+                mediaTypeField.value = '';
+                mediaUploadError = err;
+                mediaUploading = false;
+                renderMediaPreview('', '', '');
+                setUploadStatus(mediaStatus, mediaStatusText, err, true, false);
+                return;
+            }
+            mediaInput.value = '';
+            mediaUrlField.value = '';
+            mediaTypeField.value = '';
+            mediaUploadError = '';
+            mediaUploading = true;
+            renderMediaPreview('', '', '');
+            setUploadStatus(mediaStatus, mediaStatusText,
+                (isVideo ? '视频' : '图片') + '上传中 0%…', false, false);
+            var data = new FormData();
+            data.append('media', file);
+            uploadWithProgress('/discover?action=uploadMedia', data, function (pct) {
+                setUploadStatus(mediaStatus, mediaStatusText,
+                    (isVideo ? '视频' : '图片') + '上传中 ' + pct + '%…', false, false);
+            }).then(function (res) {
+                setMediaUploaded(res.url, res.type, res.name || file.name, res.size || file.size);
+            }).catch(function (error) {
+                mediaUploading = false;
+                mediaUploadError = error.message || '上传失败';
+                setUploadStatus(mediaStatus, mediaStatusText,
+                    '上传失败：' + mediaUploadError + '，请重新选择文件', true, true);
+            });
+        });
+    }
+
+    if (mediaClearBtn) {
+        mediaClearBtn.addEventListener('click', clearMediaSelection);
+    }
+
+    if (removeMediaCheck) {
+        removeMediaCheck.addEventListener('change', function () {
+            if (removeMediaCheck.checked) { clearMediaSelection(); }
+        });
+    }
+
+    if (attachmentInput) {
+        attachmentInput.addEventListener('change', function () {
+            var file = attachmentInput.files && attachmentInput.files[0];
+            if (!file) { return; }
+            var attachExt = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'md', 'csv', 'zip', 'rar', '7z'];
+            var err = null;
+            if (attachExt.indexOf(fileExt(file.name)) < 0) {
+                err = '附件仅支持 pdf / word / excel / ppt / txt / md / 压缩包';
+            } else if (file.size > 20 * 1024 * 1024) {
+                err = '附件不能超过 20MB（当前 ' + (file.size / 1024 / 1024).toFixed(1) + 'MB）';
+            }
+            if (err) {
+                attachmentInput.value = '';
+                attachmentUrlField.value = '';
+                attachmentNameField.value = '';
+                attachmentUploadError = err;
+                attachmentUploading = false;
+                setUploadStatus(attachmentStatus, attachmentStatusText, err, true, false);
+                return;
+            }
+            attachmentInput.value = '';
+            attachmentUrlField.value = '';
+            attachmentNameField.value = '';
+            attachmentUploadError = '';
+            attachmentUploading = true;
+            setUploadStatus(attachmentStatus, attachmentStatusText, '附件上传中 0%…', false, false);
+            var data = new FormData();
+            data.append('attachment', file);
+            uploadWithProgress('/discover?action=uploadAttachment', data, function (pct) {
+                setUploadStatus(attachmentStatus, attachmentStatusText, '附件上传中 ' + pct + '%…', false, false);
+            }).then(function (res) {
+                var name = res.name || file.name;
+                attachmentUrlField.value = res.url;
+                attachmentNameField.value = name;
+                attachmentUploadError = '';
+                attachmentUploading = false;
+                if (attachmentInput) { attachmentInput.value = ''; }
+                if (removeAttachmentCheck) { removeAttachmentCheck.checked = false; }
+                setUploadStatus(attachmentStatus, attachmentStatusText,
+                    '新附件已上传：' + name + (res.size ? '（' + formatBytes(res.size) + '）' : '') + '，保存后替换', false, true);
+            }).catch(function (error) {
+                attachmentUploading = false;
+                attachmentUploadError = error.message || '上传失败';
+                setUploadStatus(attachmentStatus, attachmentStatusText,
+                    '附件上传失败：' + attachmentUploadError + '，请重新选择文件', true, true);
+            });
+        });
+    }
+
+    if (attachmentClearBtn) {
+        attachmentClearBtn.addEventListener('click', clearAttachmentSelection);
+    }
+
+    if (removeAttachmentCheck) {
+        removeAttachmentCheck.addEventListener('change', function () {
+            if (removeAttachmentCheck.checked) { clearAttachmentSelection(); }
+        });
     }
 
     form.addEventListener('submit', function (e) {
@@ -314,10 +562,25 @@
             title.focus();
             return;
         }
-        if (plainLength() < 10) {
+        if (plainLength() < 2) {
             e.preventDefault();
-            statusEl.textContent = '正文至少 10 个字';
+            statusEl.textContent = '正文至少 2 个字';
             editor.focus();
+            return;
+        }
+        if (mediaUploading || attachmentUploading) {
+            e.preventDefault();
+            statusEl.textContent = '文件还在上传中，请等待上传完成后再保存';
+            return;
+        }
+        if (mediaUploadError && !mediaUrlField.value) {
+            e.preventDefault();
+            statusEl.textContent = '图片/视频上传失败（' + mediaUploadError + '），请重新选择文件后再保存';
+            return;
+        }
+        if (attachmentUploadError && !attachmentUrlField.value) {
+            e.preventDefault();
+            statusEl.textContent = '附件上传失败（' + attachmentUploadError + '），请重新选择文件后再保存';
             return;
         }
         var fileError = checkFiles();

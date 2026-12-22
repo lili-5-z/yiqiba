@@ -33,7 +33,7 @@ import java.util.Map;
 
 /** 发现：图文/视频动态流（已审动态 + 已审笔记）与发布。 */
 @WebServlet("/discover")
-@MultipartConfig(maxFileSize = 200L * 1024 * 1024, maxRequestSize = 240L * 1024 * 1024)
+@MultipartConfig(maxFileSize = 500L * 1024 * 1024, maxRequestSize = 540L * 1024 * 1024)
 public class DiscoverServlet extends BaseServlet {
 
     private static final List<String> VIDEO_EXT = Arrays.asList("mp4", "webm");
@@ -170,6 +170,14 @@ public class DiscoverServlet extends BaseServlet {
         String action = param(req, "action");
         if ("uploadImage".equals(action)) {
             uploadEditorImage(req, resp, user);
+            return;
+        }
+        if ("uploadMedia".equals(action)) {
+            uploadPostMedia(req, resp, user);
+            return;
+        }
+        if ("uploadAttachment".equals(action)) {
+            uploadPostAttachment(req, resp, user);
             return;
         }
         if (user == null) {
@@ -325,10 +333,21 @@ public class DiscoverServlet extends BaseServlet {
                 String mediaType = null;
                 String attachmentUrl = null;
                 String attachmentName = null;
+                // 提前上传好的文件直接复用，避免提交表单时重复上传大视频
+                String[] uploaded = resolveUploadedMedia(param(req, "mediaUrl"));
+                if (uploaded != null) {
+                    mediaUrl = uploaded[0];
+                    mediaType = uploaded[1];
+                }
+                String preAttachment = resolveUploadedAttachment(param(req, "attachmentUrl"));
+                if (preAttachment != null) {
+                    attachmentUrl = preAttachment;
+                    attachmentName = displayName(param(req, "attachmentName"));
+                }
                 String contentType = req.getContentType();
                 if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
                     Part part = req.getPart("media");
-                    if (part != null && part.getSize() > 0) {
+                    if (mediaUrl == null && part != null && part.getSize() > 0) {
                         String ext = extension(part.getSubmittedFileName());
                         if (VIDEO_EXT.contains(ext)) {
                             mediaUrl = SpaceUploads.saveVideo(part, req);
@@ -339,7 +358,7 @@ public class DiscoverServlet extends BaseServlet {
                         }
                     }
                     Part attachment = req.getPart("attachment");
-                    if (attachment != null && attachment.getSize() > 0) {
+                    if (attachmentUrl == null && attachment != null && attachment.getSize() > 0) {
                         attachmentUrl = SpaceUploads.saveAttachment(attachment, req);
                         attachmentName = displayName(attachment.getSubmittedFileName());
                     }
@@ -360,7 +379,7 @@ public class DiscoverServlet extends BaseServlet {
                 flashError(req, e.getMessage());
                 redirect(req, resp, "/discover?action=edit&id=" + postId);
             } catch (IllegalStateException e) {
-                flashError(req, "上传文件超过大小限制：图片≤5MB、视频≤200MB、附件≤20MB，请调整后重试");
+                flashError(req, "上传文件超过大小限制：图片≤5MB、视频≤500MB、附件≤20MB，请调整后重试");
                 redirect(req, resp, "/discover?action=edit&id=" + postId);
             } catch (Exception e) {
                 flashError(req, "保存失败，请确认文件格式或大小是否超限");
@@ -381,10 +400,21 @@ public class DiscoverServlet extends BaseServlet {
             String mediaType = null;
             String attachmentUrl = null;
             String attachmentName = null;
+            // 提前上传好的文件直接复用，避免提交表单时重复上传大视频
+            String[] uploaded = resolveUploadedMedia(param(req, "mediaUrl"));
+            if (uploaded != null) {
+                mediaUrl = uploaded[0];
+                mediaType = uploaded[1];
+            }
+            String preAttachment = resolveUploadedAttachment(param(req, "attachmentUrl"));
+            if (preAttachment != null) {
+                attachmentUrl = preAttachment;
+                attachmentName = displayName(param(req, "attachmentName"));
+            }
             String contentType = req.getContentType();
             if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
                 Part part = req.getPart("media");
-                if (part != null && part.getSize() > 0) {
+                if (mediaUrl == null && part != null && part.getSize() > 0) {
                     String ext = extension(part.getSubmittedFileName());
                     if (VIDEO_EXT.contains(ext)) {
                         mediaUrl = SpaceUploads.saveVideo(part, req);
@@ -395,7 +425,7 @@ public class DiscoverServlet extends BaseServlet {
                     }
                 }
                 Part attachment = req.getPart("attachment");
-                if (attachment != null && attachment.getSize() > 0) {
+                if (attachmentUrl == null && attachment != null && attachment.getSize() > 0) {
                     attachmentUrl = SpaceUploads.saveAttachment(attachment, req);
                     attachmentName = displayName(attachment.getSubmittedFileName());
                 }
@@ -414,7 +444,7 @@ public class DiscoverServlet extends BaseServlet {
             flashError(req, e.getMessage());
             redirect(req, resp, "/discover?action=create");
         } catch (IllegalStateException e) {
-            flashError(req, "上传文件超过大小限制：图片≤5MB、视频≤200MB、附件≤20MB，请调整后重试");
+            flashError(req, "上传文件超过大小限制：图片≤5MB、视频≤500MB、附件≤20MB，请调整后重试");
             redirect(req, resp, "/discover?action=create");
         } catch (Exception e) {
             flashError(req, "发布失败，请确认文件格式或大小是否超限");
@@ -443,6 +473,119 @@ public class DiscoverServlet extends BaseServlet {
         } catch (Exception e) {
             JsonUtil.fail(resp, "图片上传失败，请确认格式或大小是否超限");
         }
+    }
+
+    /** 发布页选中媒体后立即上传，返回站内地址，避免大视频在表单提交时才上传且易丢失。 */
+    private void uploadPostMedia(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException {
+        if (user == null) {
+            JsonUtil.fail(resp, 401, "请先登录");
+            return;
+        }
+        try {
+            Part part = req.getPart("media");
+            if (part == null || part.getSize() == 0) {
+                JsonUtil.fail(resp, "请选择要上传的图片或视频");
+                return;
+            }
+            String ext = extension(part.getSubmittedFileName());
+            String url;
+            String type;
+            if (VIDEO_EXT.contains(ext)) {
+                url = SpaceUploads.saveVideo(part, req);
+                type = "VIDEO";
+            } else {
+                url = SpaceUploads.saveImage(part, req);
+                type = "IMAGE";
+            }
+            if (url == null) {
+                JsonUtil.fail(resp, "上传失败，请重新选择文件");
+                return;
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("url", url);
+            data.put("type", type);
+            data.put("name", displayName(part.getSubmittedFileName()));
+            data.put("size", part.getSize());
+            JsonUtil.ok(resp, "上传成功", data);
+        } catch (BusinessException e) {
+            JsonUtil.fail(resp, e.getMessage());
+        } catch (IllegalStateException e) {
+            JsonUtil.fail(resp, "上传文件超过大小限制：图片≤5MB、视频≤500MB");
+        } catch (Exception e) {
+            JsonUtil.fail(resp, "上传失败，请确认文件格式或大小是否超限");
+        }
+    }
+
+    /** 发布页选中附件后立即上传，返回站内地址与展示名称。 */
+    private void uploadPostAttachment(HttpServletRequest req, HttpServletResponse resp, User user)
+            throws IOException {
+        if (user == null) {
+            JsonUtil.fail(resp, 401, "请先登录");
+            return;
+        }
+        try {
+            Part part = req.getPart("attachment");
+            if (part == null || part.getSize() == 0) {
+                JsonUtil.fail(resp, "请选择要上传的附件");
+                return;
+            }
+            String url = SpaceUploads.saveAttachment(part, req);
+            if (url == null) {
+                JsonUtil.fail(resp, "上传失败，请重新选择文件");
+                return;
+            }
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("url", url);
+            data.put("name", displayName(part.getSubmittedFileName()));
+            data.put("size", part.getSize());
+            JsonUtil.ok(resp, "上传成功", data);
+        } catch (BusinessException e) {
+            JsonUtil.fail(resp, e.getMessage());
+        } catch (IllegalStateException e) {
+            JsonUtil.fail(resp, "附件不能超过 20MB");
+        } catch (Exception e) {
+            JsonUtil.fail(resp, "附件上传失败，请确认文件格式或大小是否超限");
+        }
+    }
+
+    /** 校验前端回传的预上传媒体地址，只接受本站上传目录中的图片/视频。 */
+    private String[] resolveUploadedMedia(String url) {
+        if (url == null) {
+            return null;
+        }
+        String ref = url.trim();
+        if (!ref.startsWith("/static/uploads/")) {
+            return null;
+        }
+        File file = UploadStore.resolveUrl(ref);
+        if (file == null || !file.isFile()) {
+            return null;
+        }
+        String ext = extension(ref);
+        if (VIDEO_EXT.contains(ext)) {
+            return new String[]{ref, "VIDEO"};
+        }
+        if (Arrays.asList("jpg", "jpeg", "png", "gif", "webp").contains(ext)) {
+            return new String[]{ref, "IMAGE"};
+        }
+        return null;
+    }
+
+    /** 校验前端回传的预上传附件地址，只接受本站上传目录中的附件文件。 */
+    private String resolveUploadedAttachment(String url) {
+        if (url == null) {
+            return null;
+        }
+        String ref = url.trim();
+        if (!ref.startsWith("/static/uploads/")) {
+            return null;
+        }
+        File file = UploadStore.resolveUrl(ref);
+        if (file == null || !file.isFile()) {
+            return null;
+        }
+        return ref;
     }
 
     private List<Map<String, Object>> buildFeed(User viewer, List<Map<String, Object>> posts) {

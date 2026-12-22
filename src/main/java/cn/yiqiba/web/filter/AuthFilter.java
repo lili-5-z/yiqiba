@@ -25,6 +25,7 @@ public class AuthFilter implements Filter {
             "/room/list", "/room/detail", "/room/book/list", "/room/queue/list",
             // 在线人数只读接口：未登录访客也能看到房间里有多少人；ping/leave 由 Servlet 自己判断登录态
             "/room/presence", "/room/presence/ping", "/room/presence/leave",
+            "/online/count", "/online/heartbeat", "/online/leave",
             "/goal/list", "/goal/detail", "/discover", "/favicon.ico", "/error"
     ));
 
@@ -45,7 +46,9 @@ public class AuthFilter implements Filter {
             path = "/";
         }
 
-        if (isStatic(path) || WHITELIST.contains(path)) {
+        // 伴伴助手：访客也可使用；会话按 visitor_key 隔离，登录用户按 user_id 隔离，
+        // 越权读取由 Servlet 层的 session 归属校验兜底。
+        if (isStatic(path) || path.startsWith("/assistant/") || WHITELIST.contains(path)) {
             chain.doFilter(request, response);
             return;
         }
@@ -112,7 +115,8 @@ public class AuthFilter implements Filter {
     private boolean isAdminOnly(String path) {
         String[] prefixes = {
                 "/admin/users", "/admin/user/", "/admin/logs", "/admin/sensitive",
-                "/admin/notices", "/admin/notice", "/admin/feedback", "/admin/export"
+                "/admin/notices", "/admin/notice", "/admin/feedback", "/admin/export",
+                "/admin/room/delete"
         };
         for (String prefix : prefixes) {
             if (path.startsWith(prefix)) {

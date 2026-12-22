@@ -2,6 +2,56 @@
 
 本项目的重要改动都会记录在这里，每次提交均使用详细中文注释说明改动内容。
 
+## [1.3.0] - 2026-12-22
+
+### 伴伴 AI 助手
+
+- 新增悬浮助手入口与配套 `assistant.js` / `assistant.css`，登录用户按 `user_id`、访客按 `visitor_key` 隔离会话，支持新建、切换、自动命名与删除会话，最多回看最近 200 条消息。
+- 接入智谱 GLM（`ai.properties.example` 提供配置样例，真实 `ai.properties` 已忽略），覆盖日常问答、平台使用指引、目标/房间推荐、本人打卡/目标/房间查询，推荐卡片可直达详情页。
+- 严格数据白名单：只读取公开目标/房间与本人数据，拒绝他人日记、私信、邮箱、手机号、后台日志等隐私探测；AI 未配置、超时、限流时自动降级为关键词匹配 + 数据库真实数据，保证功能可用。
+- 新增 `sql/migrate_assistant.sql`，建立 `ai_chat_session` 与 `ai_chat_message` 表。
+
+### 全站在线人数
+
+- 新增 `OnlineCounter` 与 `OnlineServlet`：按浏览器标签页心跳（10 秒）统计，同一会话多标签仍计 1 人，90 秒无心跳自动剔除，页面关闭立即上报离开，会话销毁时清理全部标签。
+- 顶部导航、首页统计和房间卡片展示实时在线人数；`/online/count` 对访客只读开放，心跳与离开接口加入鉴权白名单。
+
+### 发现页与媒体上传
+
+- 发布/编辑页改为选中文件即上传：图片、视频、附件通过 XHR 带进度上传并预览，提交表单时复用预上传地址，避免大视频在提交阶段重复上传或丢失。
+- 视频上限从 200MB 提升到 500MB，同步调整 Multipart 限制与错误提示；动态正文最短字数由 10 字降为 2 字。
+- 后端校验前端回传的媒体/附件地址必须是站内上传目录中的真实文件，防止伪造外链。
+
+### 房间与后台治理
+
+- 房主可在任意状态编辑自己的房间；已上架房间正常修改保持原状态，只有驳回或新内容命中敏感词才重新进入审核；人数上限不得小于当前成员数。
+- 新增房主删除自有房间与管理员删除任意房间：事务级联清理成员、聊天、书架、队列、投票、专注记录等关联数据，目标和动态的房间引用置空，房间在线心跳同步清理，后台删除写入操作日志。
+- 房主在房间封禁期间仍可进入编辑页；后台房间列表新增封禁/删除弹窗与原因填写，公告删除增加二次确认。
+- 观影房支持房主或控场者上传本地视频换片（mp4/webm，≤500MB），保存为站内直链后同步给房间内成员。
+
+### 前端体验与视觉
+
+- 新增深色/浅色主题切换按钮，选择写入 cookie 并在页面间保持。
+- 页面切换加入过渡动画、按钮磁吸反馈、滚动渐显、数字滚动和标签语逐字显示。
+- 目标、消息、个人空间和后台等列表支持局部刷新，浏览器前进/后退同步导航高亮，减少整页跳转。
+- 继续调整多页主题、卡片层级、空状态与按钮样式，并更新静态资源版本号破缓存。
+
+### 性能与稳定性
+
+- BCrypt 成本因子改为可配置（`yiqiba.bcrypt.cost`，默认 8，范围 4-14），新增 `cost()`/`costOf()`/`needsRehash()`；旧 hash 登录成功后按当前成本自动重哈希，用户无感。
+- 新增 `ResponsePerfFilter`：GET 页面缓冲输出 → HTML 空白无损压缩 → gzip（≥1KB 且可压缩类型），设置 `Content-Encoding`/`Vary`/`Content-Length`；跳过 SSE、Range、文件下载与上传媒体。
+- 静态资源缓存策略：带 `?v=` 的静态资源一年 `immutable`，上传媒体 30 天，动态页面 `private, no-cache`；新增 `HtmlMinifier`，保留 `pre/textarea/script/style` 内部原样。
+- `JdbcUtils` 调优 DBCP2 参数（默认 `maxTotal=60`、`maxWaitMillis=2000`、`testOnBorrow=false`、`testWhileIdle=true`、`defaultQueryTimeout=5` 等），支持 `jdbc.pool.*` 与 `-Dyiqiba.pool.*` 覆盖；JDBC URL 幂等追加预编译缓存、批处理重写与超时参数。
+- 新增 `sql/migrate_perf_indexes.sql`：为 `post(status, post_id)`、`room(status, room_id)` 建复合覆盖索引（可重复执行）。
+- 登录失败计数与 BCrypt 校验拆锁，避免同账号并发登录被串行排队；数据库和请求超时参数补齐，降低慢查询拖垮线程池的风险。
+
+### 单元测试与测试资料
+
+- 接入 JUnit 5（`junit-jupiter 5.10.2` + `surefire 3.2.5`，仅 test 作用域，不打入 WAR）。
+- 新增 13 个测试类共 124 条用例，覆盖 `PasswordUtil`、`BeanValidator`、`Dfa`、`HtmlSanitizer`、`JsonUtil`、`UploadStore`、`SpaceUploads`、`RoomPresence`、`RoomService`、`UserService`、`HtmlMinifier`、`JdbcUtils`、`ResponsePerfFilter`。
+- 新增 `测试/README.md` 汇总功能测试、性能测试与截图资料；新增非 GUI 阶梯压测计划 `yiqiba_step_load_cli.jmx`、脚本 `run_non_gui.sh/.bat`，及优化前后对比报告 `性能调优报告_20261222.md` 与对比明细 CSV。
+- 功能测试脚本改为通过 `YQB_MYSQL_PWD` 等环境变量读取数据库配置，不再硬编码密码；本地草稿与可再生的 JMeter 仪表盘目录不入库。
+
 ## [1.2.0] - 2026-12-11
 
 ### 目标每日闭环

@@ -11,7 +11,7 @@ public final class SpaceUploads {
 
     public static final long MAX_IMAGE = 5L * 1024 * 1024;
     public static final long MAX_MUSIC = 20L * 1024 * 1024;
-    public static final long MAX_VIDEO = 200L * 1024 * 1024;
+    public static final long MAX_VIDEO = 500L * 1024 * 1024;
 
     private static final String[] IMAGE_EXT = {"jpg", "jpeg", "png", "gif", "webp"};
     private static final String[] MUSIC_EXT = {"mp3", "wav", "ogg", "flac", "m4a"};
@@ -85,6 +85,21 @@ public final class SpaceUploads {
             throw new BusinessException("音频仅支持 mp3、wav、ogg、flac、m4a 格式");
         }
         return write(part, "room/music/" + roomId, ext);
+    }
+
+    /** 保存观影房本地换片视频，返回站内直链。 */
+    public static String saveRoomVideo(Part part, long roomId) throws IOException, BusinessException {
+        if (part == null || part.getSize() == 0) {
+            throw new BusinessException("请选择要上传的视频文件");
+        }
+        if (part.getSize() > MAX_VIDEO) {
+            throw new BusinessException("视频不能超过 500MB");
+        }
+        String ext = extension(part.getSubmittedFileName());
+        if (!Arrays.asList(VIDEO_EXT).contains(ext)) {
+            throw new BusinessException("视频仅支持 mp4、webm 格式");
+        }
+        return write(part, "room/video/" + roomId, ext);
     }
 
     /** 保存房间语音消息，空文件返回 null。 */
@@ -220,7 +235,7 @@ public final class SpaceUploads {
             return null;
         }
         if (part.getSize() > MAX_VIDEO) {
-            throw new BusinessException("视频不能超过 200MB");
+            throw new BusinessException("视频不能超过 500MB");
         }
         String ext = extension(part.getSubmittedFileName());
         if (!Arrays.asList(VIDEO_EXT).contains(ext)) {

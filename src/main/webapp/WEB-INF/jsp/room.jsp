@@ -21,6 +21,18 @@
             <a class="link" href="${ctx}/room/edit?id=${room.room_id}">${room.status == 'REJECTED' ? '编辑并重新提交' : '修改后重新提交'}</a>
         </div>
     </c:if>
+    <c:if test="${isOwner}">
+        <div class="room-owner-bar">
+            <span class="room-owner-label">👑 这间房由你创建，可以随时修改信息或删除房间</span>
+            <div class="room-owner-actions">
+                <a class="btn btn-ghost btn-sm" href="${ctx}/room/edit?id=${room.room_id}">✎ 修改房间信息</a>
+                <form method="post" action="${ctx}/room/delete" data-confirm="确定删除这个房间吗？成员、聊天、书架、歌单等数据会一并清除，且不可恢复。">
+                    <input type="hidden" name="roomId" value="${room.room_id}">
+                    <button class="btn btn-danger btn-sm" type="submit">删除房间</button>
+                </form>
+            </div>
+        </div>
+    </c:if>
     <c:choose>
         <%-- ==================== 专注自习房 ==================== --%>
         <c:when test="${room.room_type == 'FOCUS'}">
@@ -130,7 +142,9 @@
                             <div class="room-chat" data-room-chat data-room="${room.room_id}">
                                 <div class="room-chat-list" data-room-chat-list></div>
                                 <form class="room-chat-form composer" data-room-chat-form
+                                      method="post" action="${ctx}/room/chat/send"
                                       enctype="multipart/form-data" data-composer>
+                                    <input type="hidden" name="roomId" value="${room.room_id}">
                                     <textarea class="input" name="content" maxlength="500" rows="2" data-room-chat-input
                                               data-composer-input placeholder="和房间里的人说点什么…可发图片、文件或语音"></textarea>
                                     <div class="composer-preview" data-composer-preview hidden></div>
@@ -316,7 +330,9 @@
                         <div class="room-chat" data-room-chat data-room="${room.room_id}">
                             <div class="room-chat-list" data-room-chat-list></div>
                             <form class="room-chat-form composer" data-room-chat-form
+                                  method="post" action="${ctx}/room/chat/send"
                                   enctype="multipart/form-data" data-composer>
+                                <input type="hidden" name="roomId" value="${room.room_id}">
                                 <textarea class="input" name="content" maxlength="500" rows="2" data-room-chat-input
                                           data-composer-input placeholder="先打个招呼，或发图片、文件、语音…"></textarea>
                                 <div class="composer-preview" data-composer-preview hidden></div>
@@ -491,6 +507,7 @@
                             <span class="badge badge-muted hidden" id="readSyncBadge"></span>
                             <button class="btn btn-ghost btn-sm hidden" type="button" id="readLeaveBtn" title="暂时不跟随带读，不会被硬拽">🚪 离开同步</button>
                             <button class="btn btn-secondary btn-sm hidden" type="button" id="readSyncBtn" title="开启后全员对齐页码，可移交替读">🔗 同步阅读：关</button>
+                            <button class="btn btn-ghost btn-sm" type="button" id="readerFullBtn" title="全屏沉浸阅读，再点一次或按 Esc 退出">⛶ 全屏</button>
                         </div>
                         <div class="reader-body">
                             <div class="reader-main">
@@ -1025,16 +1042,264 @@
             changeBtn.addEventListener('click', function () {
                 var box = document.getElementById('mediaBox');
                 var current = box ? (box.getAttribute('data-ref') || '') : '';
-                var ref = window.prompt(roomType === 'MUSIC'
-                    ? '输入新的歌曲：音频直链（.mp3/.m4a/.wav/.aac/.flac/.ogg）或网易云歌曲链接：'
-                    : '输入新的视频：媒体直链或 B 站视频链接 / BV 号：', current);
-                if (!ref || !ref.trim()) { return; }
-                var title = window.prompt('内容名称（选填）：', '') || '';
-                YQB.post('/room/content', { roomId: ctxRoomId, contentRef: ref.trim(), contentTitle: title })
-                    .then(function (res) {
-                        if (res.code !== 0) { YQB.toast(res.msg, 'err'); return; }
-                        YQB.toast('已换片，正在同步给房间…', 'ok');
-                    });
+                if (roomType !== 'VIDEO') {
+                    var ref = window.prompt(roomType === 'MUSIC'
+                        ? '输入新的歌曲：音频直链（.mp3/.m4a/.wav/.aac/.flac/.ogg）或网易云歌曲链接：'
+                        : '输入新的视频：媒体直链或 B 站视频链接 / BV 号：', current);
+                    if (!ref || !ref.trim()) { return; }
+                    var title = window.prompt('内容名称（选填）：', '') || '';
+                    YQB.post('/room/content', { roomId: ctxRoomId, contentRef: ref.trim(), contentTitle: title })
+                        .then(function (res) {
+                            if (res.code !== 0) { YQB.toast(res.msg, 'err'); return; }
+                            YQB.toast('已换片，正在同步给房间…', 'ok');
+                        });
+                    return;
+                }
+                openVideoChangeModal(current);
+            });
+        }
+
+        /** 观影房换片弹窗：既支持贴直链/B站链接，也支持直接选择本地视频上传。 */
+        function openVideoChangeModal(current) {
+            var mask = document.createElement('div');
+            mask.className = 'social-modal-mask';
+            var dialog = document.createElement('div');
+            dialog.className = 'social-modal';
+            dialog.style.maxWidth = '460px';
+
+            var head = document.createElement('div');
+            head.className = 'social-modal-head';
+            var heading = document.createElement('h3');
+            heading.textContent = '换片 · 视频链接或本地视频';
+            var closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'social-modal-close';
+            closeBtn.textContent = '×';
+            closeBtn.title = '关闭';
+            head.appendChild(heading);
+            head.appendChild(closeBtn);
+            dialog.appendChild(head);
+
+            var hint = document.createElement('p');
+            hint.className = 'social-modal-hint';
+            hint.textContent = '粘贴视频直链 / B 站链接 / BV 号，或直接上传本地视频。本地视频支持 mp4、webm，单个不超过 500MB，选完文件会自动上传并切换。';
+            dialog.appendChild(hint);
+
+            var urlLabel = document.createElement('label');
+            urlLabel.className = 'small muted';
+            urlLabel.textContent = '视频直链 / B 站链接 / BV 号';
+            var urlInput = document.createElement('input');
+            urlInput.type = 'text';
+            urlInput.className = 'input';
+            urlInput.placeholder = 'https://...mp4 或 BV1xx...';
+            urlInput.value = current;
+            urlInput.style.cssText = 'width:100%;margin:6px 0 10px;';
+            dialog.appendChild(urlLabel);
+            dialog.appendChild(urlInput);
+
+            var titleLabel = document.createElement('label');
+            titleLabel.className = 'small muted';
+            titleLabel.textContent = '内容名称（选填）';
+            var titleInput = document.createElement('input');
+            titleInput.type = 'text';
+            titleInput.className = 'input';
+            titleInput.maxLength = 100;
+            titleInput.placeholder = '上传本地视频时选填，默认使用文件名';
+            titleInput.style.cssText = 'width:100%;margin:6px 0 12px;';
+            dialog.appendChild(titleLabel);
+            dialog.appendChild(titleInput);
+
+            var uploadRow = document.createElement('div');
+            uploadRow.style.cssText = 'display:flex;align-items:center;gap:10px;flex-wrap:wrap;';
+            var uploadBtn = document.createElement('button');
+            uploadBtn.type = 'button';
+            uploadBtn.className = 'btn btn-secondary btn-sm';
+            uploadBtn.textContent = '📁 上传本地视频';
+            var fileInput = document.createElement('input');
+            fileInput.type = 'file';
+            fileInput.accept = 'video/mp4,video/webm,.mp4,.webm';
+            fileInput.style.display = 'none';
+            var fileInfo = document.createElement('span');
+            fileInfo.className = 'small muted';
+            fileInfo.textContent = '支持 mp4 / webm，≤500MB';
+            uploadRow.appendChild(uploadBtn);
+            uploadRow.appendChild(fileInput);
+            uploadRow.appendChild(fileInfo);
+            dialog.appendChild(uploadRow);
+
+            var prog = document.createElement('div');
+            prog.className = 'progress mt-10';
+            prog.style.cssText = 'height:7px;display:none;';
+            var bar = document.createElement('i');
+            bar.style.width = '0%';
+            prog.appendChild(bar);
+            dialog.appendChild(prog);
+
+            var statusEl = document.createElement('div');
+            statusEl.className = 'small muted';
+            statusEl.style.cssText = 'margin-top:6px;display:none;';
+            dialog.appendChild(statusEl);
+
+            var foot = document.createElement('div');
+            foot.className = 'social-modal-foot';
+            foot.style.cssText = 'margin-top:14px;';
+            var cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn btn-ghost btn-sm';
+            cancelBtn.textContent = '取消';
+            var submitBtn = document.createElement('button');
+            submitBtn.type = 'button';
+            submitBtn.className = 'btn btn-primary btn-sm';
+            submitBtn.textContent = '确定换片';
+            foot.appendChild(cancelBtn);
+            foot.appendChild(submitBtn);
+            dialog.appendChild(foot);
+
+            mask.appendChild(dialog);
+            document.body.appendChild(mask);
+
+            var uploading = false;
+            function sizeText(bytes) {
+                if (bytes >= 1048576) { return (bytes / 1048576).toFixed(1) + ' MB'; }
+                return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+            }
+            function showStatus(text, isError) {
+                statusEl.style.display = 'block';
+                statusEl.textContent = text;
+                statusEl.style.color = isError ? 'var(--danger, #c0392b)' : '';
+            }
+            function resetControls() {
+                uploading = false;
+                uploadBtn.disabled = false;
+                submitBtn.disabled = false;
+                closeBtn.disabled = false;
+                cancelBtn.disabled = false;
+            }
+            function closeModal() {
+                if (uploading) { return; }
+                document.removeEventListener('keydown', onKey);
+                mask.remove();
+            }
+            function onKey(evt) {
+                if (evt.key === 'Escape') { closeModal(); }
+            }
+            document.addEventListener('keydown', onKey);
+            closeBtn.addEventListener('click', closeModal);
+            cancelBtn.addEventListener('click', closeModal);
+            mask.addEventListener('click', function (evt) {
+                if (evt.target === mask) { closeModal(); }
+            });
+
+            function uploadFile(file) {
+                if (uploading) { return; }
+                uploading = true;
+                uploadBtn.disabled = true;
+                submitBtn.disabled = true;
+                closeBtn.disabled = true;
+                cancelBtn.disabled = true;
+                prog.style.display = 'block';
+                bar.style.width = '0%';
+                showStatus('准备上传…', false);
+
+                var fd = new FormData();
+                fd.append('roomId', ctxRoomId);
+                fd.append('file', file);
+                var title = titleInput.value.trim();
+                if (title) { fd.append('contentTitle', title); }
+
+                var xhr = new XMLHttpRequest();
+                xhr.open('POST', YQB.ctx + '/room/video/upload', true);
+                xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+                xhr.setRequestHeader('Accept', 'application/json');
+                xhr.upload.onprogress = function (evt) {
+                    if (!evt.lengthComputable) { return; }
+                    var pct = Math.min(99, Math.round(evt.loaded / evt.total * 100));
+                    bar.style.width = pct + '%';
+                    showStatus('正在上传 ' + pct + '%…', false);
+                };
+                xhr.onload = function () {
+                    var res = null;
+                    try { res = JSON.parse(xhr.responseText); } catch (err) { res = null; }
+                    if (!res) {
+                        resetControls();
+                        showStatus('上传失败（HTTP ' + xhr.status + '），可能文件超过大小限制', true);
+                        YQB.toast('上传失败，请确认文件未超过 500MB', 'err');
+                        fileInput.value = '';
+                        return;
+                    }
+                    if (res.code !== 0) {
+                        resetControls();
+                        showStatus(res.msg || '上传失败', true);
+                        YQB.toast(res.msg || '上传失败', 'err');
+                        fileInput.value = '';
+                        return;
+                    }
+                    bar.style.width = '100%';
+                    showStatus('上传完成，正在切换…', false);
+                    uploading = false;
+                    YQB.toast('本地视频已上传，正在换片…', 'ok');
+                    setTimeout(function () {
+                        mask.remove();
+                        location.reload();
+                    }, 700);
+                };
+                xhr.onerror = function () {
+                    resetControls();
+                    showStatus('网络异常，上传失败，请重试', true);
+                    YQB.toast('网络异常，上传失败', 'err');
+                    fileInput.value = '';
+                };
+                xhr.send(fd);
+            }
+
+            uploadBtn.addEventListener('click', function () {
+                if (!uploading) { fileInput.click(); }
+            });
+            fileInput.addEventListener('change', function () {
+                var file = fileInput.files && fileInput.files[0];
+                if (!file) { return; }
+                var name = file.name || '';
+                if (!/\.(mp4|webm)$/i.test(name)) {
+                    YQB.toast('只支持 mp4 / webm 格式的视频', 'err');
+                    fileInput.value = '';
+                    return;
+                }
+                if (file.size > 500 * 1024 * 1024) {
+                    YQB.toast('视频不能超过 500MB（当前 ' + sizeText(file.size) + '），请压缩后再上传', 'err');
+                    fileInput.value = '';
+                    return;
+                }
+                fileInfo.textContent = name + '（' + sizeText(file.size) + '）';
+                uploadFile(file);
+            });
+
+            submitBtn.addEventListener('click', function () {
+                if (uploading) { return; }
+                var ref = urlInput.value.trim();
+                if (!ref) {
+                    YQB.toast('请填写视频链接，或上传本地视频', 'err');
+                    urlInput.focus();
+                    return;
+                }
+                submitBtn.disabled = true;
+                YQB.post('/room/content', {
+                    roomId: ctxRoomId,
+                    contentRef: ref,
+                    contentTitle: titleInput.value.trim()
+                }).then(function (res) {
+                    submitBtn.disabled = false;
+                    if (res.code !== 0) {
+                        YQB.toast(res.msg, 'err');
+                        return;
+                    }
+                    YQB.toast('已换片，正在同步给房间…', 'ok');
+                    document.removeEventListener('keydown', onKey);
+                    mask.remove();
+                    setTimeout(function () { location.reload(); }, 800);
+                }).catch(function () {
+                    submitBtn.disabled = false;
+                    YQB.toast('换片失败，请检查网络', 'err');
+                });
             });
         }
         var micBtn = document.getElementById('micToggle');
@@ -1385,10 +1650,13 @@
                     || url.match(/bilibili\.com\/video\/(BV[0-9A-Za-z]+)/i)
                     || url.match(/bvid=(BV[0-9A-Za-z]+)/i);
                 if (m) { return isMusic ? null : { kind: 'bilibili', bvid: m[1] }; }
-                // 站内上传的音频路径（/static/uploads/... 可能带应用名）算作可同步音频
-                var siteAudio = /^(\/[A-Za-z0-9_-]+)?\/static\/uploads\/[^\s]+\.(mp3|m4a|wav|aac|flac|ogg)([?#].*)?$/i;
-                if (siteAudio.test(url)) {
-                    return isMusic ? { kind: 'audio' } : { kind: 'audio' };
+                // 站内上传路径（/static/uploads/... 可能带应用名）按扩展名识别音频/视频，
+                // 播放器会在 buildMedia 里自动补应用名前缀，这里不能因为不是 http 开头就拒绝。
+                var siteMedia = url.match(/^(\/[A-Za-z0-9_-]+)?\/static\/uploads\/[^\s]+\.(mp4|m4v|webm|ogv|mp3|m4a|wav|aac|flac|ogg)([?#].*)?$/i);
+                if (siteMedia) {
+                    var siteExt = siteMedia[2].toLowerCase();
+                    var siteAudioExt = ['mp3', 'm4a', 'wav', 'aac', 'flac', 'ogg'];
+                    return { kind: siteAudioExt.indexOf(siteExt) >= 0 ? 'audio' : 'video' };
                 }
                 if (!/^https?:\/\//i.test(url)) { return null; }
                 // 听歌房只认音频直链与网易云歌曲链接
@@ -2405,7 +2673,6 @@
                     var btn = form.querySelector('button[type="submit"]');
                     if (btn) { btn.disabled = true; btn.textContent = '发送中…'; }
                     var fd = window.YQBComposer.build(form);
-                    fd.append('roomId', roomId);
                     fetch(YQB.ctx + '/room/chat/send', {
                         method: 'POST',
                         body: fd,
@@ -2880,7 +3147,8 @@
                 pdfDoc.getPage(n).then(function (page) {
                     if (!pdfDoc) { return; }
                     var base = page.getViewport({ scale: 1 });
-                    var scale = Math.min(1.7, Math.max(0.4, (stage.clientWidth - 28) / base.width));
+                    var maxScale = readerEl.classList.contains('reader-fullscreen') ? 3 : 1.7;
+                    var scale = Math.min(maxScale, Math.max(0.4, (stage.clientWidth - 28) / base.width));
                     var viewport = page.getViewport({ scale: scale });
                     canvas.width = viewport.width;
                     canvas.height = viewport.height;
@@ -2954,7 +3222,37 @@
                 }
             });
 
+            // ---- 全屏沉浸阅读 ----
+            var fullBtn = document.getElementById('readerFullBtn');
+            function setFullscreen(on) {
+                readerEl.classList.toggle('reader-fullscreen', on);
+                if (fullBtn) { fullBtn.textContent = on ? '⛶ 退出全屏' : '⛶ 全屏'; }
+                document.body.classList.toggle('reader-is-fullscreen', on);
+                if (on && readerEl.requestFullscreen) {
+                    readerEl.requestFullscreen().catch(function () {});
+                } else if (!on && document.fullscreenElement && document.exitFullscreen) {
+                    document.exitFullscreen().catch(function () {});
+                }
+                // 布局变化后重绘 PDF（TXT 靠 CSS 自适应，无需重绘）
+                clearTimeout(resizeTimer);
+                resizeTimer = setTimeout(function () {
+                    if (book && book.file_type === 'PDF' && pdfDoc) { renderPage(pageNum); }
+                }, 260);
+            }
+            if (fullBtn) {
+                fullBtn.addEventListener('click', function () {
+                    setFullscreen(!readerEl.classList.contains('reader-fullscreen'));
+                });
+            }
+            // Esc 退出浏览器原生全屏时，同步移除沉浸样式
+            document.addEventListener('fullscreenchange', function () {
+                if (!document.fullscreenElement && readerEl.classList.contains('reader-fullscreen')) {
+                    setFullscreen(false);
+                }
+            });
+
             document.getElementById('backShelfBtn').addEventListener('click', function () {
+                if (readerEl.classList.contains('reader-fullscreen')) { setFullscreen(false); }
                 readerEl.classList.add('hidden');
                 shelfEl.classList.remove('hidden');
                 if (pdfDoc) { try { pdfDoc.destroy(); } catch (e) {} pdfDoc = null; }

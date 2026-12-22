@@ -43,6 +43,13 @@ public final class RoomPresence {
         return count(roomId);
     }
 
+    /** 房间被删除时清空内存心跳，避免残留在线人数。 */
+    public static void removeRoom(long roomId) {
+        if (roomId > 0) {
+            ROOMS.remove(roomId);
+        }
+    }
+
     public static int count(long roomId) {
         ConcurrentHashMap<Long, Long> users = ROOMS.get(roomId);
         return users == null ? 0 : purge(users);

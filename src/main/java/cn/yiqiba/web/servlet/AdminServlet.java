@@ -345,6 +345,16 @@ public class AdminServlet extends BaseServlet {
                 redirect(req, resp, "/admin/rooms");
                 return;
             }
+            if ("/room/delete".equals(action)) {
+                long id = longParam(req, "id");
+                String reason = param(req, "reason");
+                ServiceFactory.room().deleteRoom(id);
+                ServiceFactory.admin().log(admin.getUserId(), "DELETE_ROOM", "ROOM", id,
+                        "删除房间" + (reason == null || reason.isEmpty() ? "" : "：" + reason));
+                flash(req, "房间已删除，关联数据已一并清理");
+                redirect(req, resp, "/admin/rooms");
+                return;
+            }
 
             if ("/content/pass".equals(action) || "/content/reject".equals(action)
                     || "/audit/pass".equals(action) || "/audit/reject".equals(action)) {
@@ -409,6 +419,7 @@ public class AdminServlet extends BaseServlet {
         return action.startsWith("/users") || action.startsWith("/user/")
                 || action.startsWith("/logs") || action.startsWith("/sensitive")
                 || action.startsWith("/notices") || action.startsWith("/notice")
-                || action.startsWith("/feedback") || action.startsWith("/export");
+                || action.startsWith("/feedback") || action.startsWith("/export")
+                || "/room/delete".equals(action);
     }
 }

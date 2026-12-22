@@ -6,6 +6,7 @@ target/
 
 # 本地配置与密钥（真实凭据不入库）
 src/main/resources/db.properties
+src/main/resources/ai.properties
 .env
 .env.*
 !.env.example
@@ -24,3 +25,8 @@ Thumbs.db
 
 # 本地浏览器测试等临时产物
 .tmp/
+
+# 测试资料中的本地草稿与可再生的 JMeter 仪表盘（原始 JTL 与报告保留）
+测试/_scratch*.docx
+测试/perf_dashboard_*/
+测试/perf_non_gui_*/

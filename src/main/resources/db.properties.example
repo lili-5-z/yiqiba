@@ -3,3 +3,14 @@
 jdbc.url=jdbc:mysql://localhost:3306/yiqiba?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
 jdbc.username=your_username
 jdbc.password=your_password
+
+# 连接池参数（可选；不写则使用代码默认值：maxTotal=60、maxIdle=25、minIdle=8、maxWaitMillis=2000）
+# 也可用 JVM 参数 -Dyiqiba.pool.maxTotal=60 覆盖。
+#jdbc.pool.initialSize=5
+#jdbc.pool.minIdle=8
+#jdbc.pool.maxIdle=25
+#jdbc.pool.maxTotal=60
+#jdbc.pool.maxWaitMillis=2000
+#jdbc.pool.queryTimeoutSeconds=5
+
+# BCrypt 工作因子（可选，默认 8）：通过 JVM 参数 -Dyiqiba.bcrypt.cost=8 调整，旧 hash 登录后会自动重哈希。

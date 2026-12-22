@@ -2,10 +2,12 @@
 <%-- 空间左侧：个人信息 + 竖排导航。依赖 owner / ownerId / isOwner / spacePage / bg --%>
 <c:set var="spaceAction" value="${ctx}/space${empty spacePage ? '' : '/'}${spacePage}"/>
 <c:if test="${not empty bg.bgUrl}">
-    <style>body { background-image: url('${ctx}${bg.bgUrl}'); background-size: cover; background-attachment: fixed; background-repeat: no-repeat; }</style>
+    <%-- 自定义页面背景必须写进 --page-bg：背景实际画在 body::before 固定层上，
+         直接给 body 设 background-image 会被该固定层遮住看不见 --%>
+    <style id="spacePageBgStyle">body { --page-bg: url('${ctx}${bg.bgUrl}'); }</style>
 </c:if>
 <c:if test="${not empty bg.boxBgUrl}">
-    <style>
+    <style id="spaceBoxBgStyle">
         .space-main {
             background-image: url('${ctx}${bg.boxBgUrl}');
             background-size: cover;
@@ -14,6 +16,12 @@
             box-shadow: inset 0 0 0 1000px rgba(255, 255, 255, .03);
         }
     </style>
+</c:if>
+<%-- 背景音乐音频节点放在 .space-main 之外：左侧空间导航局部切换时音乐不会中断 --%>
+<c:if test="${not empty music}">
+    <div class="space-music-host" aria-hidden="true">
+        <audio preload="metadata" src="${ctx}${music.musicUrl}" data-space-music-audio></audio>
+    </div>
 </c:if>
 <aside class="space-side">
     <div class="space-card space-idcard">
@@ -73,60 +81,186 @@
         <a class="${spacePage eq 'archive' ? 'on' : ''}" href="${ctx}/space/archive?id=${ownerId}"><span>🗂</span>归档</a>
 
         <c:if test="${isOwner}">
-            <div class="space-bg-actions">
-                <c:choose>
-                    <c:when test="${empty bg.bgUrl}">
-                        <form method="post" action="${spaceAction}" enctype="multipart/form-data">
-                            <input type="hidden" name="action" value="uploadBg">
-                            <input type="hidden" name="target" value="page">
-                            <input type="file" name="bg" accept="image/*" required hidden data-auto-upload>
-                            <button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">🖼 页面背景</button>
-                        </form>
-                    </c:when>
-                    <c:otherwise>
-                        <form method="post" action="${spaceAction}">
-                            <input type="hidden" name="action" value="clearBg">
-                            <input type="hidden" name="target" value="page">
-                            <button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">↶ 恢复背景</button>
-                        </form>
-                    </c:otherwise>
-                </c:choose>
+            <div class="space-bg-actions" data-bg-actions="${spaceAction}">
+                <div class="space-bg-slot" data-bg-slot="page">
+                    <c:choose>
+                        <c:when test="${empty bg.bgUrl}">
+                            <form method="post" action="${spaceAction}" enctype="multipart/form-data">
+                                <input type="hidden" name="action" value="uploadBg">
+                                <input type="hidden" name="target" value="page">
+                                <input type="file" name="bg" accept="image/*" required hidden data-auto-upload>
+                                <button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">🖼 页面背景</button>
+                            </form>
+                        </c:when>
+                        <c:otherwise>
+                            <form method="post" action="${spaceAction}">
+                                <input type="hidden" name="action" value="clearBg">
+                                <input type="hidden" name="target" value="page">
+                                <button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">↶ 恢复背景</button>
+                            </form>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
 
-                <c:choose>
-                    <c:when test="${empty bg.boxBgUrl}">
-                        <form method="post" action="${spaceAction}" enctype="multipart/form-data">
-                            <input type="hidden" name="action" value="uploadBg">
-                            <input type="hidden" name="target" value="box">
-                            <input type="file" name="bg" accept="image/*" required hidden data-auto-upload>
-                            <button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">🧩 框背景</button>
-                        </form>
-                    </c:when>
-                    <c:otherwise>
-                        <form method="post" action="${spaceAction}">
-                            <input type="hidden" name="action" value="clearBg">
-                            <input type="hidden" name="target" value="box">
-                            <button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">↶ 恢复框背景</button>
-                        </form>
-                    </c:otherwise>
-                </c:choose>
+                <div class="space-bg-slot" data-bg-slot="box">
+                    <c:choose>
+                        <c:when test="${empty bg.boxBgUrl}">
+                            <form method="post" action="${spaceAction}" enctype="multipart/form-data">
+                                <input type="hidden" name="action" value="uploadBg">
+                                <input type="hidden" name="target" value="box">
+                                <input type="file" name="bg" accept="image/*" required hidden data-auto-upload>
+                                <button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">🧩 框背景</button>
+                            </form>
+                        </c:when>
+                        <c:otherwise>
+                            <form method="post" action="${spaceAction}">
+                                <input type="hidden" name="action" value="clearBg">
+                                <input type="hidden" name="target" value="box">
+                                <button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">↶ 恢复框背景</button>
+                            </form>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
             </div>
         </c:if>
     </nav>
 </aside>
 
 <script>
-    document.addEventListener('click', function (e) {
-        var trigger = e.target.closest ? e.target.closest('[data-file-trigger]') : null;
-        if (!trigger || !trigger.form) { return; }
-        var input = trigger.form.querySelector('[data-auto-upload]');
-        if (input) { input.click(); }
-    });
-
-    document.addEventListener('change', function (e) {
-        var input = e.target;
-        if (!input.matches('[data-auto-upload]')) { return; }
-        if (input.files && input.files.length && input.form) {
-            input.form.submit();
+    (function () {
+        function toast(msg, type) {
+            if (window.YQB && window.YQB.toast) { window.YQB.toast(msg, type); }
+            else if (msg) { window.alert(msg); }
         }
-    });
+
+        function slotMarkup(target, active, actionBase) {
+            var isPage = target === 'page';
+            var label = isPage ? '🖼 页面背景' : '🧩 框背景';
+            var restore = isPage ? '↶ 恢复背景' : '↶ 恢复框背景';
+            if (active) {
+                return '<form method="post" action="' + actionBase + '"><input type="hidden" name="action" value="clearBg">'
+                    + '<input type="hidden" name="target" value="' + target + '">'
+                    + '<button class="space-bg-btn" type="submit" title="恢复默认后才能重新上传">' + restore + '</button></form>';
+            }
+            return '<form method="post" action="' + actionBase + '" enctype="multipart/form-data"><input type="hidden" name="action" value="uploadBg">'
+                + '<input type="hidden" name="target" value="' + target + '">'
+                + '<input type="file" name="bg" accept="image/*" required hidden data-auto-upload>'
+                + '<button class="space-bg-btn" type="button" data-file-trigger title="选择图片后自动上传">' + label + '</button></form>';
+        }
+
+        function updateSlot(target, active, actionBase) {
+            var slot = document.querySelector('.space-bg-slot[data-bg-slot="' + target + '"]');
+            if (slot) { slot.innerHTML = slotMarkup(target, active, actionBase); }
+        }
+
+        function setStyle(id, css) {
+            var el = document.getElementById(id);
+            if (!css) {
+                if (el && el.parentNode) { el.parentNode.removeChild(el); }
+                return;
+            }
+            if (!el) {
+                el = document.createElement('style');
+                el.id = id;
+                document.body.appendChild(el);
+            }
+            el.textContent = css;
+        }
+
+        function applyBackground(target, url) {
+            var safe = url ? String(url).replace(/'/g, '%27') : '';
+            if (target === 'box') {
+                setStyle('spaceBoxBgStyle', safe
+                    ? ".space-main { background-image: url('" + safe + "'); background-size: cover; background-position: center; border-radius: var(--radius); box-shadow: inset 0 0 0 1000px rgba(255, 255, 255, .03); }"
+                    : '');
+            } else {
+                setStyle('spacePageBgStyle', safe ? "body { --page-bg: url('" + safe + "'); }" : '');
+            }
+        }
+
+        function submitAjax(form) {
+            // 表单里有 name="action" 的隐藏域，不能用 form.action（会取到该 input），必须读属性
+            var actionUrl = form.getAttribute('action') || window.location.href;
+            return fetch(actionUrl, {
+                method: 'POST',
+                body: new FormData(form),
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+            }).then(function (res) {
+                return res.json().catch(function () { return { code: 500, msg: '上传失败，请稍后再试' }; });
+            }).catch(function () {
+                return { code: 500, msg: '网络异常，请稍后再试' };
+            });
+        }
+
+        function uploadBg(form) {
+            var targetInput = form.querySelector('[name="target"]');
+            var target = targetInput && targetInput.value === 'box' ? 'box' : 'page';
+            var actions = form.closest('.space-bg-actions');
+            var actionBase = actions ? actions.getAttribute('data-bg-actions') : form.getAttribute('action');
+            var btn = form.querySelector('.space-bg-btn');
+            if (btn) { btn.disabled = true; btn.textContent = '上传中…'; }
+            submitAjax(form).then(function (res) {
+                if (res.code !== 0 || !res.data || !res.data.url) {
+                    toast(res.msg || '上传失败，请稍后再试', 'err');
+                    updateSlot(target, false, actionBase);
+                    return;
+                }
+                var url = (window.__CTX__ || '') + res.data.url;
+                var img = new Image();
+                img.onload = img.onerror = function () {
+                    applyBackground(target, url);
+                    updateSlot(target, true, actionBase);
+                    toast(res.msg || '背景已更新', 'ok');
+                };
+                img.src = url;
+            });
+        }
+
+        function clearBg(form) {
+            var targetInput = form.querySelector('[name="target"]');
+            var target = targetInput && targetInput.value === 'box' ? 'box' : 'page';
+            var actions = form.closest('.space-bg-actions');
+            var actionBase = actions ? actions.getAttribute('data-bg-actions') : form.getAttribute('action');
+            var btn = form.querySelector('.space-bg-btn');
+            if (btn) { btn.disabled = true; }
+            submitAjax(form).then(function (res) {
+                if (res.code !== 0) {
+                    toast(res.msg || '操作失败，请稍后再试', 'err');
+                    if (btn) { btn.disabled = false; }
+                    return;
+                }
+                applyBackground(target, null);
+                updateSlot(target, false, actionBase);
+                toast(res.msg || '已恢复默认背景', 'ok');
+            });
+        }
+
+        document.addEventListener('click', function (e) {
+            var trigger = e.target.closest ? e.target.closest('[data-file-trigger]') : null;
+            if (!trigger || !trigger.form) { return; }
+            var input = trigger.form.querySelector('[data-auto-upload]');
+            if (input) { input.click(); }
+        });
+
+        document.addEventListener('change', function (e) {
+            var input = e.target;
+            if (!input.matches || !input.matches('[data-auto-upload]')) { return; }
+            if (!input.files || !input.files.length || !input.form) { return; }
+            if (input.form.closest('.space-bg-actions')) {
+                uploadBg(input.form);
+            } else {
+                input.form.submit();
+            }
+        });
+
+        document.addEventListener('submit', function (e) {
+            var form = e.target;
+            if (!form || !form.closest || !form.closest('.space-bg-actions')) { return; }
+            var actionInput = form.querySelector('[name="action"]');
+            if (!actionInput || actionInput.value !== 'clearBg') { return; }
+            e.preventDefault();
+            clearBg(form);
+        });
+    })();
 </script>
